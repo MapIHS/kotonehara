@@ -214,6 +214,7 @@ func (d *Devices) registerEventHandler(client *whatsmeow.Client, callClient *meo
 				return
 			}
 			c.RememberViewOnce(d.ctx, v)
+			c.RememberAudioSticker(v)
 			c.RememberAlbumChild(v)
 			parse := m.Parse(d.ctx, v)
 

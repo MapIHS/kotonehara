@@ -20,6 +20,12 @@ type QuotedMediaCache interface {
 	CachedViewOnceMessage(chat types.JID, id string) (*waE2E.Message, bool)
 }
 
+// QuotedAudioStickerCache restores the nested audio that WhatsApp drops from
+// a quoted audio sticker.
+type QuotedAudioStickerCache interface {
+	CachedAudioSticker(chat types.JID, id string) (*waE2E.StickerMessage, bool)
+}
+
 type Parser struct {
 	Client          WAClient
 	ResolveIdentity IdentityResolver
@@ -104,6 +110,14 @@ func (p *Parser) Parse(ctx context.Context, mess *events.Message) *Message {
 				if mediaMsg := UnwrapMessage(original); pickMedia(mediaMsg, nil) != nil {
 					quotedMsg = mediaMsg
 				}
+			}
+		}
+	}
+	if st := quotedMsg.GetStickerMessage(); st != nil && st.GetAudioMessage() == nil && ctxInfo.GetStanzaID() != "" {
+		if cache, ok := p.Client.(QuotedAudioStickerCache); ok {
+			if cached, ok := cache.CachedAudioSticker(mess.Info.Chat, ctxInfo.GetStanzaID()); ok {
+				quotedMsg = proto.Clone(quotedMsg).(*waE2E.Message)
+				quotedMsg.StickerMessage = cached
 			}
 		}
 	}

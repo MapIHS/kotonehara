@@ -106,3 +106,64 @@ func TestQuotedAssociatedChildMessageIsUnwrapped(t *testing.T) {
 		t.Fatalf("isQuotedImage=%v media=%v", m.IsQuotedImage, m.Media)
 	}
 }
+
+type fakeAudioStickerCache struct {
+	WAClient
+	chat types.JID
+	id   string
+	st   *waE2E.StickerMessage
+}
+
+func (f fakeAudioStickerCache) CachedAudioSticker(chat types.JID, id string) (*waE2E.StickerMessage, bool) {
+	if chat != f.chat || id != f.id {
+		return nil, false
+	}
+	return f.st, true
+}
+
+func quotedStickerEvent(chat types.JID, id string, quoted *waE2E.Message) *events.Message {
+	e := textEvent(chat, types.EmptyJID)
+	e.Message = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+		Text:        proto.String(".tovideo"),
+		ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String(id), QuotedMessage: quoted},
+	}}
+	return e
+}
+
+func TestQuotedAudioStickerWrapperKeepsAudio(t *testing.T) {
+	chat := types.NewJID("628123456789", types.DefaultUserServer)
+	quoted := &waE2E.Message{AudioStickerMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{
+		StickerMessage: &waE2E.StickerMessage{
+			DirectPath: proto.String("/stk"),
+			Audio:      &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{DirectPath: proto.String("/aud")}},
+		},
+	}}}
+	m := NewParser(nil, config.Config{Prefix: "."}).Parse(context.Background(), quotedStickerEvent(chat, "STK1", quoted))
+	st, ok := m.Media.(*waE2E.StickerMessage)
+	if !ok || st.GetDirectPath() != "/stk" || st.GetAudioMessage().GetDirectPath() != "/aud" || !m.IsQuotedSticker {
+		t.Fatalf("media=%v", m.Media)
+	}
+}
+
+func TestQuotedStickerWithoutAudioIsHydratedFromCache(t *testing.T) {
+	chat := types.NewJID("628123456789", types.DefaultUserServer)
+	full := &waE2E.StickerMessage{
+		DirectPath: proto.String("/stk"),
+		Audio:      &waE2E.StickerMessage_AudioMessage{AudioMessage: &waE2E.AudioMessage{DirectPath: proto.String("/aud")}},
+	}
+	quoted := &waE2E.Message{StickerMessage: &waE2E.StickerMessage{DirectPath: proto.String("/stk")}}
+	parser := NewParser(fakeAudioStickerCache{chat: chat, id: "STK1", st: full}, config.Config{Prefix: "."})
+
+	m := parser.Parse(context.Background(), quotedStickerEvent(chat, "STK1", quoted))
+	if st, ok := m.Media.(*waE2E.StickerMessage); !ok || st.GetAudioMessage().GetDirectPath() != "/aud" {
+		t.Fatalf("cached audio not restored: %v", m.Media)
+	}
+	if quoted.GetStickerMessage().GetAudioMessage() != nil {
+		t.Fatal("original quoted message must not be mutated")
+	}
+
+	m = parser.Parse(context.Background(), quotedStickerEvent(chat, "OTHER", quoted))
+	if st, ok := m.Media.(*waE2E.StickerMessage); !ok || st.GetAudioMessage() != nil {
+		t.Fatalf("unrelated sticker gained audio: %v", m.Media)
+	}
+}

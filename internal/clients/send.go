@@ -314,7 +314,13 @@ func (c *Client) SendAudioSticker(ctx context.Context, to types.JID, stickerData
 		},
 	}
 
-	return c.WA.SendMessage(ctx, to, msg)
+	resp, err := c.WA.SendMessage(ctx, to, msg)
+	if err == nil {
+		// Our own sends are not echoed as events; remember them so replies
+		// to the bot's audio stickers can still recover the audio.
+		c.audioStickers.put(to, string(resp.ID), stickerMsg)
+	}
+	return resp, err
 }
 
 func (c *Client) SendDocument(ctx context.Context, to types.JID, data []byte, filename, caption string, opts *waE2E.ContextInfo) (whatsmeow.SendResponse, error) {

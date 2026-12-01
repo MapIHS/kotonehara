@@ -114,8 +114,18 @@ func UnwrapMessage(raw *waE2E.Message) *waE2E.Message {
 		return nil
 	}
 	msg := (&events.Message{RawMessage: raw}).UnwrapRaw().Message
-	for i := 0; i < 4 && msg.GetAssociatedChildMessage().GetMessage() != nil; i++ {
-		msg = (&events.Message{RawMessage: msg.GetAssociatedChildMessage().GetMessage()}).UnwrapRaw().Message
+	for range 4 {
+		var next *waE2E.Message
+		switch {
+		case msg.GetAssociatedChildMessage().GetMessage() != nil:
+			next = msg.GetAssociatedChildMessage().GetMessage()
+		case msg.GetAudioStickerMessage().GetMessage() != nil:
+			// Audio stickers wrap a StickerMessage whose Audio holds the sound.
+			next = msg.GetAudioStickerMessage().GetMessage()
+		default:
+			return msg
+		}
+		msg = (&events.Message{RawMessage: next}).UnwrapRaw().Message
 	}
 	return msg
 }
