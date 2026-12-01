@@ -37,7 +37,7 @@ func CheckAFK(ctx context.Context, c *clients.Client, m *message.Message, cfg co
 		return
 	}
 
-	mentionedAFKs, taggedJIDs := collectMentionedAFKs(ctx, c, m)
+	mentionedAFKs, taggedJIDs, reasonJIDs := collectMentionedAFKs(ctx, c, m)
 	if len(mentionedAFKs) == 0 {
 		return
 	}
@@ -48,7 +48,7 @@ func CheckAFK(ctx context.Context, c *clients.Client, m *message.Message, cfg co
 	}
 
 	if m.ID != nil {
-		m.ID.MentionedJID = dedup(taggedJIDs)
+		m.ID.MentionedJID = dedup(append(taggedJIDs, reasonJIDs...))
 	}
 	_, _ = m.Reply(ctx, "Sstt, orangnya lagi nggak ada!\n\n"+strings.Join(mentionedAFKs, "\n"))
 }
@@ -59,46 +59,48 @@ func isAFKActivity(m *message.Message) bool {
 	return strings.TrimSpace(m.Body) != "" || m.Media != nil || m.IsQuotedSticker
 }
 
-func collectMentionedAFKs(ctx context.Context, c *clients.Client, m *message.Message) ([]string, []string) {
-	var mentionedAFKs []string
-	var taggedJIDs []string
+// collectMentionedAFKs returns the notice lines, the AFK users that were
+// tagged, and the users mentioned inside their AFK reasons.
+func collectMentionedAFKs(ctx context.Context, c *clients.Client, m *message.Message) ([]string, []string, []string) {
+	var mentionedAFKs, taggedJIDs, reasonJIDs []string
 	seenIdentities := make(map[string]struct{})
 
 	if m.ContextInfo == nil {
-		return mentionedAFKs, taggedJIDs
+		return nil, nil, nil
+	}
+
+	lidChat := m.AddressingMode == types.AddressingModeLID
+	add := func(rawJid string) bool {
+		line, jids, identityKey, reason, ok := afkMentionLine(ctx, c, rawJid)
+		if !ok {
+			return true
+		}
+		if _, seen := seenIdentities[identityKey]; seen {
+			return false
+		}
+		seenIdentities[identityKey] = struct{}{}
+		mentionedAFKs = append(mentionedAFKs, line)
+		taggedJIDs = append(taggedJIDs, jids...)
+		reasonJIDs = append(reasonJIDs, reasonMentionJIDs(ctx, c, reason, lidChat)...)
+		return true
 	}
 
 	for _, rawJid := range m.ContextInfo.GetMentionedJID() {
-		line, jids, identityKey, ok := afkMentionLine(ctx, c, rawJid)
-		if ok {
-			if _, seen := seenIdentities[identityKey]; seen {
-				continue
-			}
-			seenIdentities[identityKey] = struct{}{}
-			mentionedAFKs = append(mentionedAFKs, line)
-			taggedJIDs = append(taggedJIDs, jids...)
-		}
+		add(rawJid)
 	}
 
 	quotedRaw := m.ContextInfo.GetParticipant()
 	if m.QuotedMsg != nil && quotedRaw != "" && !containsJID(taggedJIDs, quotedRaw) {
-		line, jids, identityKey, ok := afkMentionLine(ctx, c, quotedRaw)
-		if ok {
-			if _, seen := seenIdentities[identityKey]; seen {
-				return mentionedAFKs, dedup(taggedJIDs)
-			}
-			mentionedAFKs = append(mentionedAFKs, line)
-			taggedJIDs = append(taggedJIDs, jids...)
-		}
+		add(quotedRaw)
 	}
 
-	return mentionedAFKs, dedup(taggedJIDs)
+	return mentionedAFKs, dedup(taggedJIDs), dedup(reasonJIDs)
 }
 
-func afkMentionLine(ctx context.Context, c *clients.Client, rawJid string) (string, []string, string, bool) {
+func afkMentionLine(ctx context.Context, c *clients.Client, rawJid string) (string, []string, string, string, bool) {
 	parsed, err := types.ParseJID(rawJid)
 	if err != nil || parsed.IsEmpty() {
-		return "", nil, "", false
+		return "", nil, "", "", false
 	}
 	id, err := c.ResolveIdentity(ctx, parsed, types.EmptyJID)
 	if err != nil {
@@ -106,14 +108,42 @@ func afkMentionLine(ctx context.Context, c *clients.Client, rawJid string) (stri
 	}
 	afk, ok := findAFK(ctx, c, rawJid)
 	if !ok {
-		return "", nil, "", false
+		return "", nil, "", "", false
 	}
 	duration := formatDuration(time.Since(afk.Time))
 	identityKey := id.Key
 	if identityKey == "" {
 		identityKey = parsed.ToNonAD().String()
 	}
-	return fmt.Sprintf("• @%s sedang AFK: %s (sejak %s lalu)", jidUser(rawJid), afk.Reason, duration), []string{rawJid}, identityKey, true
+	return fmt.Sprintf("• @%s sedang AFK: %s (sejak %s lalu)", jidUser(rawJid), afk.Reason, duration), []string{rawJid}, identityKey, afk.Reason, true
+}
+
+// reasonMentionJIDs rebuilds the JIDs behind "@<number>" in a stored AFK
+// reason. Only the text is stored, so the server (LID or phone number) is
+// recovered from the LID map, falling back to the chat's addressing mode.
+func reasonMentionJIDs(ctx context.Context, c *clients.Client, reason string, lidChat bool) []string {
+	var result []string
+	for _, match := range mentionRe.FindAllStringSubmatch(reason, -1) {
+		result = append(result, mentionJIDForUser(ctx, c, match[1], lidChat))
+	}
+	return result
+}
+
+func mentionJIDForUser(ctx context.Context, c *clients.Client, user string, lidChat bool) string {
+	lid := types.NewJID(user, types.HiddenUserServer)
+	pn := types.NewJID(user, types.DefaultUserServer)
+	if c != nil && c.WA != nil && c.WA.Store != nil && c.WA.Store.LIDs != nil {
+		if mapped, err := c.WA.Store.LIDs.GetPNForLID(ctx, lid); err == nil && !mapped.IsEmpty() {
+			return lid.String()
+		}
+		if mapped, err := c.WA.Store.LIDs.GetLIDForPN(ctx, pn); err == nil && !mapped.IsEmpty() {
+			return pn.String()
+		}
+	}
+	if lidChat {
+		return lid.String()
+	}
+	return pn.String()
 }
 
 func dedup(s []string) []string {
