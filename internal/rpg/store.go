@@ -86,6 +86,7 @@ func (s *Service) migrate(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS rpg_ticket_owner ON rpg_tickets(player_id)`,
 		`CREATE TABLE IF NOT EXISTS rpg_sessions (token_hash TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES rpg_players(id), expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS rpg_session_owner ON rpg_sessions(player_id)`,
+		`CREATE TABLE IF NOT EXISTS rpg_ticket_exchanges (token_hash TEXT PRIMARY KEY, exchange_hash TEXT NOT NULL, player_id TEXT NOT NULL REFERENCES rpg_players(id), session_hash TEXT NOT NULL, expires_at BIGINT NOT NULL)`,
 	} {
 		if _, err = tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("RPG migration: %w", err)

@@ -114,7 +114,7 @@ func TestPostgresIndependentServices(t *testing.T) {
 	successes := make(chan string, 2)
 	for _, s := range []*Service{first, second} {
 		wg.Go(func() {
-			session, err := s.ExchangeTicket(ctx, ticket)
+			session, err := s.ExchangeTicket(ctx, ticket, "")
 			if err == nil {
 				successes <- session
 			} else {

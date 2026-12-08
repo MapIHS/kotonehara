@@ -121,13 +121,13 @@ func TestTicketsSessionsAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.ExchangeTicket(ctx, first)
+	_, err = s.ExchangeTicket(ctx, first, "")
 	requireCode(t, err, "ticket_invalid")
 	var wg sync.WaitGroup
 	results := make(chan string, 2)
 	for range 2 {
 		wg.Go(func() {
-			session, err := s.ExchangeTicket(ctx, ticket)
+			session, err := s.ExchangeTicket(ctx, ticket, "")
 			if err == nil {
 				results <- session
 			} else {
@@ -156,7 +156,7 @@ func TestTicketsSessionsAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(2 * time.Minute)
-	_, err = s.ExchangeTicket(ctx, ticket)
+	_, err = s.ExchangeTicket(ctx, ticket, "")
 	requireCode(t, err, "ticket_invalid")
 	now = now.Add(7 * 24 * time.Hour)
 	_, err = s.SessionPlayer(ctx, sessions[0])

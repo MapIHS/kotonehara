@@ -221,13 +221,14 @@ func (h *HTTPHandler) setCookie(w http.ResponseWriter, session string, maxAge in
 }
 func (h *HTTPHandler) exchange(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Ticket string `json:"ticket"`
+		Ticket     string `json:"ticket"`
+		ExchangeID string `json:"exchange_id"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	session, err := h.service.ExchangeTicket(r.Context(), body.Ticket)
+	session, err := h.service.ExchangeTicket(r.Context(), body.Ticket, body.ExchangeID)
 	if err != nil {
 		writeError(w, err)
 		return
