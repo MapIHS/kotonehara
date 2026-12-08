@@ -49,6 +49,7 @@ Variabel penting:
 | `ADMIN_TTL` | TTL cache admin grup. | `45s` |
 | `DISABLE_CONTACT_IMPORT` | Nonaktifkan import kontak WhatsApp. | `true` |
 | `BASEAPI_URL` | Base URL Hararest untuk downloader dan generator quote. | kosong |
+| `HARAREST_API_KEY` | API key Hararest (salah satu nilai `API_KEYS` di Hararest). Dikirim sebagai header `X-API-Key` hanya ke origin `BASEAPI_URL`. | kosong |
 | `BASES3_URL` | Base URL go-tempupload dengan endpoint `POST /upload/presign`. Bot meminta URL lalu PUT file langsung ke storage. | kosong |
 | `REMOVEBG_URL` | Endpoint API untuk command `removebg`. | kosong |
 | `TELEGRAM_BOT_TOKEN` | Token bot Telegram untuk `.telesticker`. | kosong |
@@ -98,6 +99,7 @@ DATABASE_URL=postgres://user:password@localhost:5432/kotonehara?sslmode=disable
 # DATABASE_URL=file:kotonehara.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)
 
 BASEAPI_URL=
+HARAREST_API_KEY=
 BASES3_URL=https://s3.example.com
 REMOVEBG_URL=
 TELEGRAM_BOT_TOKEN=

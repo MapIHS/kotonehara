@@ -11,6 +11,6 @@ type Client struct {
 
 func New(baseURL string, timeout time.Duration) *Client {
 	return &Client{
-		Client: httpclient.New(baseURL, timeout),
+		Client: httpclient.WithHararestKey(httpclient.New(baseURL, timeout)),
 	}
 }
