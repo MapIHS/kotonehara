@@ -41,6 +41,7 @@ Variabel penting:
 | `PAIRING_PHONE_NUMBER` | Nomor telepon internasional (tanpa `+`) untuk `LOGIN_METHOD=pairing`. | kosong |
 | `DB_DRIVER` | Driver database: `postgres` atau `sqlite`. | `postgres` |
 | `DATABASE_URL` | Connection string database untuk WhatsApp session store. | wajib diisi |
+| `DB_MAX_CONNS` | Batas koneksi pool PostgreSQL (1–100). Default menyisakan ruang dari batas 20 koneksi Heroku essential-0 untuk dyno lama saat restart dan `pg:psql`. SQLite selalu 1. | `10` |
 | `OWNER` | Daftar owner JID, pisahkan dengan koma jika lebih dari satu. | kosong |
 | `PREFIX` | Prefix command, contoh `.`. | `.` |
 | `COOLDOWN` | Cooldown command, contoh `3s` atau `3`. Set `0` untuk nonaktif. | `3s` |

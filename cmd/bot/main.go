@@ -40,17 +40,11 @@ func main() {
 
 	cfg := config.Load()
 
-	maxOpenConns, maxIdleConns := 20, 10
-	if cfg.DBDriver == "sqlite" {
-		// SQLite serializes writes; a single connection avoids "database is locked" errors.
-		maxOpenConns, maxIdleConns = 1, 1
-	}
-
 	db, err := dbInfra.Connect(ctx, dbInfra.Config{
 		Driver:       cfg.DBDriver,
 		URL:          cfg.DBURL,
-		MaxOpenConns: maxOpenConns,
-		MaxIdleConns: maxIdleConns,
+		MaxOpenConns: cfg.DBMaxOpenConns,
+		MaxIdleConns: cfg.DBMaxIdleConns,
 		ConnMaxIdle:  5 * time.Minute,
 		ConnMaxLife:  30 * time.Minute,
 	})

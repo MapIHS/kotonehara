@@ -20,6 +20,8 @@ type Config struct {
 	PairingPhoneNumber   string
 	DBDriver             string
 	DBURL                string
+	DBMaxOpenConns       int
+	DBMaxIdleConns       int
 	Owners               []string
 	Cooldown             time.Duration
 	AdminTTL             time.Duration
@@ -65,6 +67,7 @@ func Load() Config {
 
 	dbDriver := normalizeDBDriver(os.Getenv("DB_DRIVER"))
 	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	dbMaxOpen, dbMaxIdle := dbPoolSize(dbDriver, os.Getenv("DB_MAX_CONNS"))
 
 	owners := parseCSV(os.Getenv("OWNER"))
 
@@ -111,6 +114,8 @@ func Load() Config {
 		PairingPhoneNumber:   pairingPhoneNumber,
 		DBDriver:             dbDriver,
 		DBURL:                dbURL,
+		DBMaxOpenConns:       dbMaxOpen,
+		DBMaxIdleConns:       dbMaxIdle,
 		Owners:               owners,
 		Cooldown:             cd,
 		AdminTTL:             adminTTL,
