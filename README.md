@@ -132,6 +132,16 @@ Lihat `configs/providers.json.example` untuk formatnya. Provider aktif dirotasi 
 
 > Jangan commit `.env` atau secret/API key ke repository.
 
+### Chat karakter Character.AI (`.cai`)
+
+Pencarian dan obrolan diproses Hararest lewat `BASEAPI_URL` dan `HARAREST_API_KEY`. Bot tidak butuh env tambahan; Hararest harus punya `CAI_TOKEN` (akun c.ai terpisah). Sesi disimpan di database bot (`cai_active`, `cai_chats`, `cai_messages`).
+
+- `.cai <nama>` mencari karakter, `.cai` saja menampilkan yang trending. Pilih dengan membalas angka.
+- Chat pribadi: setelah memilih, setiap pesan teks biasa (bukan command) diteruskan ke karakter. Mode berhenti dengan `.cai stop` atau setelah 24 jam tanpa pesan.
+- Grup: hanya reply ke pesan karakter yang diteruskan, sebagai `Nama: pesan`. Satu obrolan bersama per grup per karakter.
+- `.cai reset` memulai obrolan baru dengan karakter aktif; di grup, kirim sebagai reply ke pesan karakter.
+- Batas: 20 pesan per user per 10 menit (tidak memotong kuota harian), satu pesan diproses sekaligus per obrolan, maksimal 2000 karakter per pesan.
+
 ## Menjalankan aplikasi
 
 Download dependency terlebih dahulu:

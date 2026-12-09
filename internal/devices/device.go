@@ -228,6 +228,9 @@ func (d *Devices) registerEventHandler(client *whatsmeow.Client, callClient *meo
 				handlers.CheckAFK(d.ctx, c, parse, d.cfg)
 
 				if !commands.CanHandle(parse.Body, d.cfg) {
+					// Plain text may be a pick from a .cai list or a message
+					// for a Character.AI character.
+					handlers.HandleCAI(d.ctx, c, parse, d.cfg)
 					return
 				}
 

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/MapIHS/kotonehara/internal/cai"
 	"github.com/MapIHS/kotonehara/internal/commands"
 	"github.com/MapIHS/kotonehara/internal/devices"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
@@ -62,6 +63,30 @@ func main() {
 		log.Fatal("menfess init: ", err)
 	}
 	menfess.SetDefault(anonymous)
+	caiCtx, cancelCAI := context.WithTimeout(ctx, 30*time.Second)
+	characters, err := cai.New(caiCtx, db)
+	cancelCAI()
+	if err != nil {
+		log.Fatal("cai init: ", err)
+	}
+	cai.SetDefault(characters)
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			pruneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := characters.Prune(pruneCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.Printf("cai cleanup: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	go func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
