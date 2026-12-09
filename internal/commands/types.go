@@ -24,6 +24,9 @@ type Command struct {
 	ShowWait    bool
 	IsPrivate   bool
 	SkipQuota   bool
+	// FreeQuery marks queries that cost no quota, such as leaving a mode the
+	// command turned on; nil charges every query unless SkipQuota is set.
+	FreeQuery func(query string) bool
 	// OwnHelpFlag lets the command handle "--d" itself instead of the
 	// generic description reply (used by menu to show all descriptions).
 	OwnHelpFlag bool

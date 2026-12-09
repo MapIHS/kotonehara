@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/MapIHS/kotonehara/internal/cai"
 	"github.com/MapIHS/kotonehara/internal/clients"
@@ -55,6 +57,9 @@ type caiHandler struct {
 	prefix string
 	// inflight holds one token per c.ai request in progress; nil means no cap.
 	inflight chan struct{}
+	// notices limits each kind of refusal to one reply per user per minute, so
+	// someone who keeps typing does not make the bot send a flood of messages.
+	notices *cai.Limiter
 }
 
 // Search lists, busy chats and message counts are shared by every message.
@@ -63,6 +68,7 @@ var (
 	caiGate     = &cai.Gate{}
 	caiLimiter  = cai.NewLimiter(20, 10*time.Minute)
 	caiInflight = make(chan struct{}, caiMaxInflight)
+	caiNotices  = cai.NewLimiter(1, time.Minute)
 )
 
 func caiHandlerFor(cfg config.Config) *caiHandler {
@@ -73,7 +79,7 @@ func caiHandlerFor(cfg config.Config) *caiHandler {
 	return &caiHandler{
 		api: api.Shared(cfg.BASEApiURL, 20*time.Second), store: store,
 		picks: caiPicks, gate: caiGate, limit: caiLimiter, prefix: strings.TrimSpace(cfg.Prefix),
-		inflight: caiInflight,
+		inflight: caiInflight, notices: caiNotices,
 	}
 }
 
@@ -121,7 +127,7 @@ func (h *caiHandler) handle(ctx context.Context, m *message.Message) bool {
 		return false
 	}
 	text := strings.TrimSpace(m.Body)
-	if text == "" || (h.prefix != "" && strings.HasPrefix(text, h.prefix)) {
+	if text == "" || h.looksLikeCommand(text) {
 		return false
 	}
 	chat, owner, quoted := m.From.String(), caiOwner(m), m.ContextInfo.GetStanzaID()
@@ -167,6 +173,16 @@ func (h *caiHandler) handle(ctx context.Context, m *message.Message) bool {
 	}
 	h.forward(ctx, m, cai.UserScope(owner), active.CharacterID, text)
 	return true
+}
+
+// looksLikeCommand reports text such as ".yt lagu": the prefix directly followed
+// by a letter or digit. "...iya" or ". halo" are ordinary chat and go through.
+func (h *caiHandler) looksLikeCommand(text string) bool {
+	if h.prefix == "" || !strings.HasPrefix(text, h.prefix) {
+		return false
+	}
+	next, _ := utf8.DecodeRuneInString(text[len(h.prefix):])
+	return unicode.IsLetter(next) || unicode.IsDigit(next)
 }
 
 func (h *caiHandler) command(ctx context.Context, m *message.Message) {
@@ -279,7 +295,7 @@ func (h *caiHandler) reset(ctx context.Context, m *message.Message) {
 func (h *caiHandler) choose(ctx context.Context, m *message.Message, scope string, pick cai.Pick, owner string) {
 	unlock, ok := h.gate.TryLock(scope + "|" + pick.ID)
 	if !ok {
-		_, _ = m.Reply(ctx, caiTextBusy)
+		h.refuse(ctx, m, caiTextBusy)
 		return
 	}
 	defer unlock()
@@ -310,7 +326,7 @@ func (h *caiHandler) choose(ctx context.Context, m *message.Message, scope strin
 func (h *caiHandler) restart(ctx context.Context, m *message.Message, scope, characterID, owner string) {
 	unlock, ok := h.gate.TryLock(scope + "|" + characterID)
 	if !ok {
-		_, _ = m.Reply(ctx, caiTextBusy)
+		h.refuse(ctx, m, caiTextBusy)
 		return
 	}
 	defer unlock()
@@ -335,7 +351,7 @@ func (h *caiHandler) acquire() (release func(), ok bool) {
 func (h *caiHandler) startLocked(ctx context.Context, m *message.Message, scope, characterID, owner string) {
 	release, ok := h.acquire()
 	if !ok {
-		_, _ = m.Reply(ctx, caiTextCrowded)
+		h.refuse(ctx, m, caiTextCrowded)
 		return
 	}
 	defer release()
@@ -368,22 +384,23 @@ func (h *caiHandler) startLocked(ctx context.Context, m *message.Message, scope,
 
 func (h *caiHandler) forward(ctx context.Context, m *message.Message, scope, characterID, text string) {
 	if len(utf16.Encode([]rune(text))) > caiMaxText {
-		_, _ = m.Reply(ctx, caiTextTooLong)
+		h.refuse(ctx, m, caiTextTooLong)
 		return
 	}
-	if !h.limit.Allow(caiOwner(m)) {
-		_, _ = m.Reply(ctx, caiTextRate)
-		return
-	}
+	// The gate comes first, so a message refused as busy does not use the budget.
 	unlock, ok := h.gate.TryLock(scope + "|" + characterID)
 	if !ok {
-		_, _ = m.Reply(ctx, caiTextBusy)
+		h.refuse(ctx, m, caiTextBusy)
 		return
 	}
 	defer unlock()
+	if !h.limit.Allow(caiOwner(m)) {
+		h.refuse(ctx, m, caiTextRate)
+		return
+	}
 	release, ok := h.acquire()
 	if !ok {
-		_, _ = m.Reply(ctx, caiTextCrowded)
+		h.refuse(ctx, m, caiTextCrowded)
 		return
 	}
 	defer release()
@@ -422,6 +439,13 @@ func (h *caiHandler) forward(ctx context.Context, m *message.Message, scope, cha
 	h.sendCharacter(ctx, m, scope, characterID, chat.CharacterName, reply)
 }
 
+// refuse sends a refusal unless the same one went to this user within a minute.
+func (h *caiHandler) refuse(ctx context.Context, m *message.Message, text string) {
+	if h.notices == nil || h.notices.Allow(caiOwner(m)+"|"+text) {
+		_, _ = m.Reply(ctx, text)
+	}
+}
+
 func (h *caiHandler) replyFailure(ctx context.Context, m *message.Message, err error) {
 	var failure *api.CAIFailure
 	if errors.As(err, &failure) {
@@ -444,8 +468,19 @@ func (h *caiHandler) sendCharacter(ctx context.Context, m *message.Message, scop
 	}
 }
 
+// caiFreeQuery reports subcommands that cost no quota: a user out of quota must
+// still be able to leave character mode or restart the story.
+func caiFreeQuery(query string) bool {
+	switch strings.ToLower(strings.TrimSpace(query)) {
+	case "stop", "reset":
+		return true
+	}
+	return false
+}
+
 func init() {
 	commands.Register(&commands.Command{
+		FreeQuery:   caiFreeQuery,
 		Name:        "cai",
 		Tags:        "ai",
 		Description: "Chat dengan karakter Character.AI (.cai <nama>, .cai stop, .cai reset)",

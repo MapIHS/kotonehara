@@ -104,6 +104,34 @@ func TestQuotaUsesIdentityAliasesAndSkipQuota(t *testing.T) {
 	}
 }
 
+func TestFreeQuerySkipsQuota(t *testing.T) {
+	isolateCommands(t)
+	ran, checks := []string{}, 0
+	SetQuotaCheck(func(context.Context, string, []string) (bool, string, error) {
+		checks++
+		return false, "limit reached", nil
+	})
+	Register(&Command{Name: "chat", IsPrefix: true, FreeQuery: func(query string) bool { return query == "stop" },
+		Exec: func(_ context.Context, _ *clients.Client, m *message.Message, _ config.Config) {
+			ran = append(ran, m.Query)
+		}})
+	reply := ""
+	m := &message.Message{Body: ".chat stop", Query: "stop", Reply: func(_ context.Context, text string, _ ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
+		reply = text
+		return whatsmeow.SendResponse{}, nil
+	}}
+	cfg := config.Config{Prefix: "."}
+	CommandExec(context.Background(), nil, m, cfg)
+	if len(ran) != 1 || ran[0] != "stop" || checks != 0 {
+		t.Fatalf("free query charged: ran=%v checks=%d", ran, checks)
+	}
+	m.Body, m.Query = ".chat gojo", "gojo"
+	CommandExec(context.Background(), nil, m, cfg)
+	if len(ran) != 1 || checks != 1 || reply != "limit reached" {
+		t.Fatalf("paid query not charged: ran=%v checks=%d reply=%q", ran, checks, reply)
+	}
+}
+
 func TestCooldownSurvivesIdentitySwitchAndResets(t *testing.T) {
 	isolateCommands(t)
 	SetCooldown(time.Hour)

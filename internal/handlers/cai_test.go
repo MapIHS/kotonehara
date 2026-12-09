@@ -113,6 +113,7 @@ func newCAIHarness(t *testing.T) *caiHarness {
 	}}
 	return &caiHarness{t: t, api: fake, store: store, h: &caiHandler{
 		api: fake, store: store, picks: cai.NewPicks(), gate: &cai.Gate{}, limit: cai.NewLimiter(20, 10*time.Minute), prefix: ".",
+		notices: cai.NewLimiter(1, time.Minute),
 	}}
 }
 
@@ -555,5 +556,83 @@ func TestCAICapsConcurrentRequests(t *testing.T) {
 	x.h.handle(context.Background(), x.msg(false, caiBudi, "Budi", "halo lagi", ""))
 	if got := x.last().Text; got != "*Gojo*\nBalasan" {
 		t.Fatalf("slot not released: %q", got)
+	}
+}
+
+func TestCAIStopAndResetCostNoQuota(t *testing.T) {
+	for query, free := range map[string]bool{"stop": true, " Reset ": true, "STOP": true, "gojo": false, "": false, "stop gojo": false} {
+		if caiFreeQuery(query) != free {
+			t.Errorf("caiFreeQuery(%q) = %v", query, !free)
+		}
+	}
+}
+
+func TestCAIForwardsEllipsisText(t *testing.T) {
+	x := newCAIHarness(t)
+	x.activate(caiAndi)
+	for _, text := range []string{"...aku takut", "..iya", "...", ". halo"} {
+		if !x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", text, "")) {
+			t.Fatalf("%q not forwarded", text)
+		}
+	}
+	if got := len(x.api.sends); got != 4 {
+		t.Fatalf("sends = %d", got)
+	}
+	for _, text := range []string{".yt lagu", ".Menu", ".2"} {
+		if x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", text, "")) {
+			t.Fatalf("command-like %q forwarded", text)
+		}
+	}
+}
+
+func (x *caiHarness) count(text string) int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	n := 0
+	for _, reply := range x.replies {
+		if reply.Text == text {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCAIRefusalsAreThrottledAndFree(t *testing.T) {
+	x := newCAIHarness(t)
+	x.activate(caiAndi)
+	started, release := make(chan struct{}), make(chan struct{})
+	x.api.sendFn = func(_ fakeSend, n int) (string, error) {
+		if n == 1 {
+			close(started)
+			<-release
+		}
+		return "Balasan", nil
+	}
+	done := make(chan struct{})
+	go func() {
+		x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", "pertama", ""))
+		close(done)
+	}()
+	<-started
+	for i := range 5 {
+		x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", fmt.Sprintf("sela %d", i), ""))
+	}
+	if got := x.count(caiTextBusy); got != 1 {
+		t.Fatalf("busy notices = %d, want 1", got)
+	}
+	close(release)
+	<-done
+	// Refused messages did not use the 20-message budget.
+	for i := range 19 {
+		x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", fmt.Sprintf("pesan %d", i), ""))
+	}
+	if got := x.api.sendCount(); got != 20 {
+		t.Fatalf("sends = %d, want 20", got)
+	}
+	for i := range 3 {
+		x.h.handle(context.Background(), x.msg(false, caiAndi, "Andi", fmt.Sprintf("lebih %d", i), ""))
+	}
+	if got := x.count(caiTextRate); got != 1 {
+		t.Fatalf("rate notices = %d, want 1", got)
 	}
 }
