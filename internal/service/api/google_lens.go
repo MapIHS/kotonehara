@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -64,10 +65,11 @@ func (c *Client) GoogleLens(ctx context.Context, mode string, image []byte) (*Go
 	for {
 		switch job.State {
 		case "ready":
-			if job.Result.Kind != "data" || job.Result.Data == nil || job.Result.Data.Mode != mode {
+			var result GoogleLensResult
+			if job.Result.Kind != "data" || json.Unmarshal(job.Result.Data, &result) != nil || result.Mode != mode {
 				return nil, fmt.Errorf("Hasil job Google Lens tidak valid")
 			}
-			return job.Result.Data, nil
+			return &result, nil
 		case "failed":
 			if job.Error == "" {
 				job.Error = "Google Lens gagal memproses gambar"

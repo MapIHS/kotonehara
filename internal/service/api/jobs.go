@@ -25,11 +25,12 @@ type mediaJob struct {
 	State       string `json:"state"`
 	Error       string `json:"error"`
 	Result      struct {
-		Kind     string            `json:"kind"`
-		Size     int64             `json:"size"`
-		MimeType string            `json:"mimeType"`
-		Player   *PlayerSession    `json:"player"`
-		Data     *GoogleLensResult `json:"data"`
+		Kind     string         `json:"kind"`
+		Size     int64          `json:"size"`
+		MimeType string         `json:"mimeType"`
+		Player   *PlayerSession `json:"player"`
+		// Data is decoded by the caller that knows the job's result type.
+		Data json.RawMessage `json:"data"`
 	} `json:"result"`
 }
 
@@ -116,15 +117,21 @@ func (c *Client) requestJob(ctx context.Context, method, path, key string, body 
 }
 
 func (c *Client) runMediaJob(ctx context.Context, endpoint string, input any, interval time.Duration) (*mediaJob, error) {
-	body, err := json.Marshal(input)
-	if err != nil {
-		return nil, err
-	}
 	key, err := uuid.NewRandom()
 	if err != nil {
 		return nil, err
 	}
-	job, err := c.requestJob(ctx, http.MethodPost, endpoint, key.String(), body, interval)
+	return c.runJob(ctx, endpoint, key.String(), input, interval)
+}
+
+// runJob submits input under key and polls until the job is ready. Reusing the
+// same key for the same input returns the same job, so retries never repeat work.
+func (c *Client) runJob(ctx context.Context, endpoint, key string, input any, interval time.Duration) (*mediaJob, error) {
+	body, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	job, err := c.requestJob(ctx, http.MethodPost, endpoint, key, body, interval)
 	if err != nil {
 		return nil, err
 	}
