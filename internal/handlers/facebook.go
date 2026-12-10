@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -11,6 +13,17 @@ import (
 	"github.com/MapIHS/kotonehara/internal/message"
 	"github.com/MapIHS/kotonehara/internal/service/api"
 )
+
+// facebookFailureText is the reply for a failed lookup. Hararest answers 403
+// with a message meant for the user (an age-restricted or private video);
+// anything else stays a plain "Gagal.".
+func facebookFailureText(err error) string {
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) && httpErr.Status == http.StatusForbidden && httpErr.Message != "" {
+		return httpErr.Message
+	}
+	return "Gagal."
+}
 
 func init() {
 	commands.Register(&commands.Command{
@@ -33,7 +46,7 @@ func init() {
 
 			res, err := ap.Facebook(ctx, args[0])
 			if err != nil {
-				m.Reply(ctx, "Gagal.")
+				m.Reply(ctx, facebookFailureText(err))
 				return
 			}
 

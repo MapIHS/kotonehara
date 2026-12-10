@@ -6,6 +6,21 @@ import (
 	"strings"
 )
 
+// HTTPError is a non-2xx answer from Hararest. Message is the API's own
+// message, possibly empty; Error keeps the "<service> api http <status>: <message>" form.
+type HTTPError struct {
+	Service string
+	Status  int
+	Message string
+}
+
+func (e *HTTPError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("%s api http %d", e.Service, e.Status)
+	}
+	return fmt.Sprintf("%s api http %d: %s", e.Service, e.Status, e.Message)
+}
+
 func apiHTTPStatusError(service string, statusCode int, body []byte) error {
 	var payload struct {
 		Message string      `json:"message"`
@@ -27,8 +42,5 @@ func apiHTTPStatusError(service string, statusCode int, body []byte) error {
 		}
 	}
 
-	if message == "" {
-		return fmt.Errorf("%s api http %d", service, statusCode)
-	}
-	return fmt.Errorf("%s api http %d: %s", service, statusCode, message)
+	return &HTTPError{Service: service, Status: statusCode, Message: message}
 }
