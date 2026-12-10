@@ -29,6 +29,9 @@ type Active struct{ CharacterID, CharacterName string }
 
 type Chat struct{ ChatID, CharacterName string }
 
+// Recent is a character that spoke in a scope lately.
+type Recent struct{ CharacterID, CharacterName string }
+
 var defaultStore atomic.Pointer[Store]
 
 func SetDefault(s *Store) { defaultStore.Store(s) }
@@ -60,6 +63,7 @@ func New(ctx context.Context, db *sqlx.DB) (*Store, error) {
    created_at BIGINT NOT NULL, PRIMARY KEY (chat_jid, message_id)
   )`,
 		`CREATE INDEX IF NOT EXISTS cai_messages_created_idx ON cai_messages (created_at)`,
+		`CREATE INDEX IF NOT EXISTS cai_messages_scope_idx ON cai_messages (scope, created_at)`,
 	} {
 		if _, err := tx.ExecContext(ctx, query); err != nil {
 			return nil, err
@@ -158,6 +162,29 @@ func (s *Store) LookupMessage(ctx context.Context, chat, messageID string) (scop
 }
 
 // Prune forgets group messages older than MessageTTL.
+// RecentCharacters lists the characters whose messages were sent in scope
+// within the last window, most recent first.
+func (s *Store) RecentCharacters(ctx context.Context, scope string, window time.Duration) ([]Recent, error) {
+	var rows []struct {
+		CharacterID   string `db:"character_id"`
+		CharacterName string `db:"character_name"`
+		Last          int64  `db:"last"`
+	}
+	err := s.db.SelectContext(ctx, &rows, s.db.Rebind(`SELECT m.character_id, c.character_name, MAX(m.created_at) AS last
+  FROM cai_messages m JOIN cai_chats c ON c.scope = m.scope AND c.character_id = m.character_id
+  WHERE m.scope = ? AND m.created_at > ?
+  GROUP BY m.character_id, c.character_name
+  ORDER BY last DESC, c.character_name`), scope, s.now().Add(-window).Unix())
+	if err != nil {
+		return nil, err
+	}
+	recent := make([]Recent, 0, len(rows))
+	for _, row := range rows {
+		recent = append(recent, Recent{CharacterID: row.CharacterID, CharacterName: row.CharacterName})
+	}
+	return recent, nil
+}
+
 func (s *Store) Prune(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM cai_messages WHERE created_at < ?`), s.now().Add(-MessageTTL).Unix())
 	return err

@@ -90,6 +90,7 @@ type caiHarness struct {
 	h       *caiHandler
 	api     *fakeCAIAPI
 	store   *cai.Store
+	db      *sqlx.DB
 	mu      sync.Mutex
 	replies []caiReply
 	next    int
@@ -111,7 +112,7 @@ func newCAIHarness(t *testing.T) *caiHarness {
 		{ID: caiGojo, Name: "Satoru Gojo", Author: "xyz", Interactions: 12_000_000},
 		{ID: "sukuna_character", Name: "Ryomen Sukuna", Author: "abc", Interactions: 3_400_000},
 	}}
-	return &caiHarness{t: t, api: fake, store: store, h: &caiHandler{
+	return &caiHarness{t: t, api: fake, store: store, db: db, h: &caiHandler{
 		api: fake, store: store, picks: cai.NewPicks(), gate: &cai.Gate{}, limit: cai.NewLimiter(20, 10*time.Minute), prefix: ".",
 		notices: cai.NewLimiter(1, time.Minute),
 	}}
@@ -634,5 +635,117 @@ func TestCAIRefusalsAreThrottledAndFree(t *testing.T) {
 	}
 	if got := x.count(caiTextRate); got != 1 {
 		t.Fatalf("rate notices = %d, want 1", got)
+	}
+}
+
+// seedGroupCharacters makes characters look active in the test group.
+func (x *caiHarness) seedGroupCharacters(ids ...string) {
+	x.t.Helper()
+	ctx := context.Background()
+	group := types.NewJID(strings.TrimSuffix(caiGroup, "@g.us"), types.GroupServer).String()
+	for i, id := range ids {
+		if err := x.store.SaveChat(ctx, cai.GroupScope(group), id, cai.Chat{ChatID: "chat-" + id, CharacterName: "Char " + id}); err != nil {
+			x.t.Fatal(err)
+		}
+		if err := x.store.RecordMessage(ctx, group, fmt.Sprintf("SEED%d", i), cai.GroupScope(group), id); err != nil {
+			x.t.Fatal(err)
+		}
+	}
+}
+
+func TestCAIGroupCapsActiveCharacters(t *testing.T) {
+	x := newCAIHarness(t)
+	x.seedGroupCharacters("a_char", "b_char", "c_char")
+	// Gojo talked here long ago: its old chat does not let it skip the cap.
+	group := types.NewJID(strings.TrimSuffix(caiGroup, "@g.us"), types.GroupServer).String()
+	_ = x.store.SaveChat(context.Background(), cai.GroupScope(group), caiGojo, cai.Chat{ChatID: "old", CharacterName: "Gojo"})
+	list := x.command(true, caiAndi, "gojo")
+	if !x.h.handle(context.Background(), x.msg(true, caiAndi, "Andi", "1", list.ID)) {
+		t.Fatal("pick not handled")
+	}
+	if len(x.api.starts) != 0 {
+		t.Fatalf("a fourth character was started: %v", x.api.starts)
+	}
+	got := x.last().Text
+	if !strings.HasPrefix(got, "Grup ini sudah punya 3 karakter aktif: ") ||
+		!strings.HasSuffix(got, ".\nReply pesan salah satunya untuk ngobrol. Karakter baru bisa dibuka setelah salah satunya sepi 24 jam.") {
+		t.Fatalf("reply = %q", got)
+	}
+	for _, name := range []string{"Char a_char", "Char b_char", "Char c_char"} {
+		if !strings.Contains(got, name) {
+			t.Fatalf("reply misses %s: %q", name, got)
+		}
+	}
+
+	// An active character can still be picked again.
+	x.api.found = []api.CAICharacter{{ID: "b_char", Name: "Char b_char"}}
+	list = x.command(true, caiBudi, "b")
+	x.h.handle(context.Background(), x.msg(true, caiBudi, "Budi", "1", list.ID))
+	if got := x.last().Text; !strings.HasPrefix(got, "*Char b_char*\n") {
+		t.Fatalf("active character refused: %q", got)
+	}
+}
+
+func TestCAIGroupAllowsNewCharacterBelowCap(t *testing.T) {
+	x := newCAIHarness(t)
+	x.seedGroupCharacters("a_char", "b_char")
+	list := x.command(true, caiAndi, "gojo")
+	x.h.handle(context.Background(), x.msg(true, caiAndi, "Andi", "1", list.ID))
+	if got := x.last().Text; got != "*Gojo*\nYo~" {
+		t.Fatalf("third character refused: %q", got)
+	}
+}
+
+func TestCAIGroupOpensOneNewCharacterAtATime(t *testing.T) {
+	x := newCAIHarness(t)
+	x.seedGroupCharacters("a_char", "b_char")
+	started, release := make(chan struct{}), make(chan struct{})
+	x.api.startFn = func(n int) (*api.CAIChat, error) {
+		if n == 1 {
+			close(started)
+			<-release
+		}
+		return &api.CAIChat{ChatID: fmt.Sprintf("chat-%d", n), CharacterName: "Gojo", Greeting: "Yo~"}, nil
+	}
+	andiList := x.command(true, caiAndi, "gojo")
+	x.api.found = []api.CAICharacter{{ID: "sukuna_char", Name: "Sukuna"}}
+	budiList := x.command(true, caiBudi, "sukuna")
+	done := make(chan struct{})
+	go func() {
+		x.h.handle(context.Background(), x.msg(true, caiAndi, "Andi", "1", andiList.ID))
+		close(done)
+	}()
+	<-started
+	x.h.handle(context.Background(), x.msg(true, caiBudi, "Budi", "1", budiList.ID))
+	if got := x.last().Text; got != "Karakter lain sedang dibuka di grup ini. Coba lagi sebentar." {
+		t.Fatalf("reply = %q", got)
+	}
+	close(release)
+	<-done
+}
+
+func TestCAIGroupCapAppliesToOldCharacterMessages(t *testing.T) {
+	x := newCAIHarness(t)
+	x.seedGroupCharacters("a_char", "b_char", "c_char")
+	ctx := context.Background()
+	group := types.NewJID(strings.TrimSuffix(caiGroup, "@g.us"), types.GroupServer).String()
+	_ = x.store.SaveChat(ctx, cai.GroupScope(group), caiGojo, cai.Chat{ChatID: "old", CharacterName: "Gojo"})
+	// Gojo spoke here two days ago: the reply still resolves, but Gojo is not active.
+	if _, err := x.db.ExecContext(ctx, `INSERT INTO cai_messages (chat_jid, message_id, scope, character_id, created_at) VALUES (?, ?, ?, ?, ?)`,
+		group, "OLDGOJO", cai.GroupScope(group), caiGojo, time.Now().Add(-48*time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if !x.h.handle(ctx, x.msg(true, caiBudi, "Budi", "masih inget aku?", "OLDGOJO")) {
+		t.Fatal("reply not handled")
+	}
+	if got := x.last().Text; !strings.HasPrefix(got, "Grup ini sudah punya 3 karakter aktif: ") {
+		t.Fatalf("reply = %q", got)
+	}
+	x.commandReplying(caiBudi, "reset", "OLDGOJO")
+	if got := x.last().Text; !strings.HasPrefix(got, "Grup ini sudah punya 3 karakter aktif: ") {
+		t.Fatalf("reset reply = %q", got)
+	}
+	if x.api.sendCount() != 0 || len(x.api.starts) != 0 {
+		t.Fatalf("old character reached c.ai: sends=%d starts=%v", x.api.sendCount(), x.api.starts)
 	}
 }

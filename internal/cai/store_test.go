@@ -200,3 +200,37 @@ func TestNewIsIdempotent(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentCharacters(t *testing.T) {
+	store, now := newTestStore(t)
+	ctx := context.Background()
+	group, other := GroupScope("1203@g.us"), GroupScope("9999@g.us")
+	for _, c := range []struct{ id, name string }{{"gojo_1", "Gojo"}, {"sukuna_1", "Sukuna"}, {"nobara_1", "Nobara"}} {
+		if err := store.SaveChat(ctx, group, c.id, Chat{ChatID: "chat-" + c.id, CharacterName: c.name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := func(scope, id, msg string) {
+		t.Helper()
+		if err := store.RecordMessage(ctx, "1203@g.us", msg, scope, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(group, "nobara_1", "M1") // goes stale below
+	*now = now.Add(2 * time.Hour)
+	record(group, "gojo_1", "M2")
+	*now = now.Add(time.Minute)
+	record(group, "sukuna_1", "M3")
+	record(group, "gojo_1", "M4")
+	record(other, "gojo_1", "M5")
+	*now = now.Add(23 * time.Hour)
+
+	got, err := store.RecentCharacters(ctx, group, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Recent{{CharacterID: "gojo_1", CharacterName: "Gojo"}, {CharacterID: "sukuna_1", CharacterName: "Sukuna"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("recent = %+v, want %+v", got, want)
+	}
+}

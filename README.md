@@ -139,6 +139,7 @@ Pencarian dan obrolan diproses Hararest lewat `BASEAPI_URL` dan `HARAREST_API_KE
 - `.cai <nama>` mencari karakter, `.cai` saja menampilkan yang trending. Pilih dengan membalas angka.
 - Chat pribadi: setelah memilih, setiap pesan teks biasa (bukan command) diteruskan ke karakter. Mode berhenti dengan `.cai stop` atau setelah 24 jam tanpa pesan.
 - Grup: hanya reply ke pesan karakter yang diteruskan, sebagai `Nama: pesan`. Satu obrolan bersama per grup per karakter.
+- Satu grup maksimal punya 3 karakter aktif (yang bicara dalam 24 jam terakhir). Karakter baru, atau karakter lama yang sudah sepi, baru bisa dibuka saat salah satunya sepi 24 jam.
 - `.cai reset` memulai obrolan baru dengan karakter aktif; di grup, kirim sebagai reply ke pesan karakter.
 - Batas: 20 pesan per user per 10 menit (tidak memotong kuota harian), satu pesan diproses sekaligus per obrolan, maksimal 2000 karakter per pesan.
 

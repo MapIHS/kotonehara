@@ -36,6 +36,12 @@ const (
 	caiTextNoMode    = "Kamu tidak sedang ngobrol dengan karakter."
 	caiTextGroupStop = "Di grup, cukup berhenti reply ke pesan karakter."
 	caiTextCrowded   = "Karakter lagi melayani banyak orang. Coba lagi sebentar lagi."
+	caiTextOpening   = "Karakter lain sedang dibuka di grup ini. Coba lagi sebentar."
+
+	// A group keeps at most caiGroupMaxCharacters characters that spoke within
+	// caiGroupWindow; another one can join once one of them goes quiet.
+	caiGroupMaxCharacters = 3
+	caiGroupWindow        = 24 * time.Hour
 
 	// caiMaxInflight bounds c.ai requests waiting at once, so slow replies
 	// cannot take every message-handler slot from other commands.
@@ -299,6 +305,11 @@ func (h *caiHandler) choose(ctx context.Context, m *message.Message, scope strin
 		return
 	}
 	defer unlock()
+	release, ok := h.admit(ctx, m, scope, pick.ID)
+	if !ok {
+		return
+	}
+	defer release()
 	chat, ok, err := h.store.Chat(ctx, scope, pick.ID)
 	if err != nil {
 		log.Printf("cai chat: %v", err)
@@ -330,7 +341,64 @@ func (h *caiHandler) restart(ctx context.Context, m *message.Message, scope, cha
 		return
 	}
 	defer unlock()
+	release, ok := h.admit(ctx, m, scope, characterID)
+	if !ok {
+		return
+	}
+	defer release()
 	h.startLocked(ctx, m, scope, characterID, owner)
+}
+
+// admit applies the group cap before characterID speaks in scope. A character
+// that spoke within caiGroupWindow always goes through; any other one only while
+// fewer than caiGroupMaxCharacters did, and one at a time per group, so two
+// people opening characters together cannot pass the cap. Private chats have
+// no cap. On refusal admit has already replied.
+func (h *caiHandler) admit(ctx context.Context, m *message.Message, scope, characterID string) (release func(), ok bool) {
+	if !m.IsGroup {
+		return func() {}, true
+	}
+	if recent, err := h.store.RecentCharacters(ctx, scope, caiGroupWindow); err != nil {
+		log.Printf("cai recent characters: %v", err)
+		_, _ = m.Reply(ctx, caiTextFailed)
+		return nil, false
+	} else if caiHasCharacter(recent, characterID) {
+		return func() {}, true
+	}
+	unlock, ok := h.gate.TryLock(scope + "|open")
+	if !ok {
+		h.refuse(ctx, m, caiTextOpening)
+		return nil, false
+	}
+	// Read again under the lock: the previous opener has recorded its greeting.
+	recent, err := h.store.RecentCharacters(ctx, scope, caiGroupWindow)
+	if err != nil {
+		unlock()
+		log.Printf("cai recent characters: %v", err)
+		_, _ = m.Reply(ctx, caiTextFailed)
+		return nil, false
+	}
+	if caiHasCharacter(recent, characterID) || len(recent) < caiGroupMaxCharacters {
+		return unlock, true
+	}
+	unlock()
+	names := make([]string, len(recent))
+	for i, r := range recent {
+		names[i] = r.CharacterName
+	}
+	_, _ = m.Reply(ctx, fmt.Sprintf("Grup ini sudah punya %d karakter aktif: %s.\n"+
+		"Reply pesan salah satunya untuk ngobrol. Karakter baru bisa dibuka setelah salah satunya sepi 24 jam.",
+		len(recent), strings.Join(names, ", ")))
+	return nil, false
+}
+
+func caiHasCharacter(recent []cai.Recent, characterID string) bool {
+	for _, r := range recent {
+		if r.CharacterID == characterID {
+			return true
+		}
+	}
+	return false
 }
 
 // acquire takes an in-flight slot without waiting.
@@ -394,6 +462,11 @@ func (h *caiHandler) forward(ctx context.Context, m *message.Message, scope, cha
 		return
 	}
 	defer unlock()
+	admitted, ok := h.admit(ctx, m, scope, characterID)
+	if !ok {
+		return
+	}
+	defer admitted()
 	if !h.limit.Allow(caiOwner(m)) {
 		h.refuse(ctx, m, caiTextRate)
 		return
