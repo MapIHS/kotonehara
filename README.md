@@ -120,6 +120,17 @@ RPG_LISTEN_ADDR=127.0.0.1:8089
 RPG_GATEWAY_SECRET=
 ```
 
+### Agen WhatsApp (`.ai`, `.ask`, `.gpt`)
+
+- `.ai Hitung 12500 * 24` memungkinkan model memakai kalkulator. Untuk bantuan perintah, coba `.ai Cara mencari gambar di bot ini?`. Agen hanya dapat membaca katalog perintah umum dan menghitung, tanpa menjalankan perintah bot lain.
+- `.ai /web harga kopi robusta` mencari lewat Brave di Hararest (`BASEAPI_URL` dan konfigurasi akses Hararest). Hanya kata kunci setelah `/web` dikirim ke pencarian. Model menerima hingga lima cuplikan beserta tautan. Bot tidak membuka halaman sumber.
+- `.ai /ingat Jawab singkat dalam bahasa Indonesia` mengganti preferensi pribadi di chat ini. `.ai /reset` menghapus preferensi dan riwayat. Keduanya bebas kuota.
+- Bot menyimpan enam pasang tanya-jawab terakhir dalam tabel `ai_memory` (SQLite atau PostgreSQL), maksimal 500 karakter pertanyaan dan 900 karakter jawaban per giliran. Data disimpan sebagai teks biasa. Riwayat kedaluwarsa setelah 24 jam tanpa aktivitas dan dibersihkan tiap jam. Preferensi bertahan sampai diganti atau dihapus. Identitas tiap anggota grup dipisahkan per grup. Hanya perintah AI dan pesan yang sengaja dikutip yang diproses. Jangan masukkan rahasia. Jawaban di grup terlihat oleh semua anggota.
+- Riwayat dan preferensi ikut dikirim ke provider model. Maksimal tiga panggilan alat dan lima permintaan model per pertanyaan, termasuk percobaan ulang. Batas keluaran 1.536 token per permintaan. Waktu model dibatasi oleh `OPENAI_TIMEOUT` atau 120 detik, mana yang lebih singkat. Pencarian web mendapat tambahan hingga 12 detik. Jika provider menolak skema tool dengan HTTP 400/422 pada langkah awal, bot mencoba lagi tanpa tool.
+- Isi `AI_REASONING_MODEL` dengan nama model aktif untuk mendahulukannya saat pencarian web, pesan lebih dari 800 byte, atau blok kode. Jika kosong atau tidak cocok, bot memakai rotasi biasa.
+
+Jalankan `go test ./internal/handlers ./internal/infra/store ./internal/service/openai -run 'AI|Agent|Tool|Calculator|Preferred'` dari root proyek untuk tes agen dengan server tiruan dan SQLite sementara. Jalankan `go test ./...` untuk seluruh suite standar.
+
 ### Rotasi provider AI
 
 Untuk membagi request AI dan berpindah otomatis saat upstream timeout/jaringan, HTTP `429`, atau `5xx`, buat file provider (misalnya `configs/providers.json`) lalu arahkan environment berikut:

@@ -76,6 +76,9 @@ func main() {
 		for {
 			pruneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			err := characters.Prune(pruneCtx)
+			if e := store.CleanAIMemory(pruneCtx); e != nil && ctx.Err() == nil {
+				log.Printf("ai cleanup: %v", e)
+			}
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				log.Printf("cai cleanup: %v", err)

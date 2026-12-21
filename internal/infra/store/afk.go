@@ -24,6 +24,7 @@ func InitDB(database *sqlx.DB) {
 	db = database
 	createTable()
 	createGroupSettingsTable()
+	createAITable()
 }
 
 func createTable() {

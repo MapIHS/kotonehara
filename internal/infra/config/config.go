@@ -33,6 +33,7 @@ type Config struct {
 	OpenAIBaseURL        string
 	OpenAIAPIKey         string
 	OpenAIModel          string
+	AIReasoningModel     string
 	OpenAIProviders      []OpenAIProvider
 	OpenAIProvidersError string
 	OpenAISystemPrompt   string
@@ -127,6 +128,7 @@ func Load() Config {
 		OpenAIBaseURL:        openAIBaseURL,
 		OpenAIAPIKey:         openAIAPIKey,
 		OpenAIModel:          openAIModel,
+		AIReasoningModel:     strings.TrimSpace(os.Getenv("AI_REASONING_MODEL")),
 		OpenAIProviders:      openAIProviders,
 		OpenAIProvidersError: openAIProvidersErr,
 		OpenAISystemPrompt:   openAISystemPrompt,

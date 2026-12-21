@@ -41,21 +41,35 @@ type Router struct {
 	next      atomic.Uint64
 }
 
+type ToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
 }
 
 type chatCompletionRequest struct {
-	Model    string    `json:"model"`
-	Messages []Message `json:"messages"`
-	Stream   bool      `json:"stream"`
+	Tools     []Tool    `json:"tools,omitempty"`
+	MaxTokens int       `json:"max_tokens,omitempty"`
+	Model     string    `json:"model"`
+	Messages  []Message `json:"messages"`
+	Stream    bool      `json:"stream"`
 }
 
 type chatCompletionResponse struct {
 	Choices []struct {
 		Message struct {
-			Content json.RawMessage `json:"content"`
+			Content   json.RawMessage `json:"content"`
+			ToolCalls []ToolCall      `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
 	Error json.RawMessage `json:"error,omitempty"`
@@ -133,34 +147,42 @@ func shouldFailover(err error) bool {
 }
 
 func (c *Client) ChatCompletion(ctx context.Context, messages []Message) (string, error) {
+	msg, err := c.complete(ctx, messages, nil, 0)
+	if len(msg.ToolCalls) > 0 {
+		return "", errors.New("unexpected tool call")
+	}
+	return msg.Content, err
+}
+
+func (c *Client) complete(ctx context.Context, messages []Message, tools []Tool, limit int) (Message, error) {
 	if c == nil {
-		return "", fmt.Errorf("openai client nil")
+		return Message{}, fmt.Errorf("openai client nil")
 	}
 	if c.APIKey == "" {
-		return "", fmt.Errorf("OPENAI_API_KEY belum diatur")
+		return Message{}, fmt.Errorf("OPENAI_API_KEY belum diatur")
 	}
 	if c.BaseURL == "" {
-		return "", fmt.Errorf("OPENAI_BASE_URL belum diatur")
+		return Message{}, fmt.Errorf("OPENAI_BASE_URL belum diatur")
 	}
 	if c.Model == "" {
-		return "", fmt.Errorf("OPENAI_MODEL belum diatur")
+		return Message{}, fmt.Errorf("OPENAI_MODEL belum diatur")
 	}
 	if len(messages) == 0 {
-		return "", fmt.Errorf("pesan kosong")
+		return Message{}, fmt.Errorf("pesan kosong")
 	}
 
 	endpoint := chatCompletionsEndpoint(c.BaseURL)
 	payload, err := json.Marshal(chatCompletionRequest{
 		Model:    c.Model,
-		Messages: messages,
+		Messages: messages, Tools: tools, MaxTokens: limit,
 	})
 	if err != nil {
-		return "", err
+		return Message{}, err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return "", err
+		return Message{}, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -173,38 +195,39 @@ func (c *Client) ChatCompletion(ctx context.Context, messages []Message) (string
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", err
+		return Message{}, err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return "", err
+		return Message{}, err
 	}
 	if len(body) > maxResponseBytes {
-		return "", fmt.Errorf("respons AI terlalu besar")
+		return Message{}, fmt.Errorf("respons AI terlalu besar")
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return "", openAIHTTPStatusError(resp.StatusCode, body)
+		return Message{}, openAIHTTPStatusError(resp.StatusCode, body)
 	}
 
 	var out chatCompletionResponse
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", err
+		return Message{}, err
 	}
 	if len(out.Choices) == 0 {
 		if len(out.Error) > 0 {
-			return "", fmt.Errorf("openai api: %s", decodeOpenAIError(out.Error))
+			return Message{}, fmt.Errorf("openai api: %s", decodeOpenAIError(out.Error))
 		}
-		return "", fmt.Errorf("openai api tidak mengembalikan pilihan jawaban")
+		return Message{}, fmt.Errorf("openai api tidak mengembalikan pilihan jawaban")
 	}
 
 	content := strings.TrimSpace(decodeOpenAIContent(out.Choices[0].Message.Content))
-	if content == "" {
-		return "", fmt.Errorf("openai api mengembalikan jawaban kosong")
+	calls := out.Choices[0].Message.ToolCalls
+	if content == "" && len(calls) == 0 {
+		return Message{}, fmt.Errorf("openai api mengembalikan jawaban kosong")
 	}
-	return content, nil
+	return Message{Role: "assistant", Content: content, ToolCalls: calls}, nil
 }
 
 func chatCompletionsEndpoint(baseURL string) string {
