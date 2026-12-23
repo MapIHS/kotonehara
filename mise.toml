@@ -1,5 +1,5 @@
 [tools]
-go = "1.26.11"
+go = "1.26.12"
 
 [tasks]
 tidy = "go mod tidy && go fmt ./..."
