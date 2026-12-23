@@ -6,19 +6,28 @@ import (
 	neturl "net/url"
 )
 
-type facebookResult struct {
-	Thumbnail string    `json:"thumbnail"`
-	Videos    []fbVideo `json:"videos"`
+type FacebookResult struct {
+	Thumbnail string          `json:"thumbnail"`
+	Videos    []FacebookVideo `json:"videos"`
+	Images    []FacebookImage `json:"images"`
+	// PhotoCount is higher than len(Images) when Hararest could not read them all.
+	PhotoCount int `json:"photoCount"`
 }
 
-type fbVideo struct {
+type FacebookVideo struct {
 	Quality string `json:"quality"`
 	URL     string `json:"url"`
 	Size    int64  `json:"size"`
 	FSize   string `json:"fSize"`
 }
 
-func (c *Client) Facebook(ctx context.Context, targetURL string) (*facebookResult, error) {
+type FacebookImage struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+func (c *Client) Facebook(ctx context.Context, targetURL string) (*FacebookResult, error) {
 	u, err := neturl.Parse(c.BaseURL)
 	if err != nil {
 		return nil, err
@@ -46,7 +55,7 @@ func (c *Client) Facebook(ctx context.Context, targetURL string) (*facebookResul
 		return nil, readAPIError("facebook", resp)
 	}
 
-	var out APIResponse[facebookResult]
+	var out APIResponse[FacebookResult]
 	if err := decodeAPIResponse(resp, &out); err != nil {
 		return nil, err
 	}
