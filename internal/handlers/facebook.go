@@ -15,11 +15,12 @@ import (
 )
 
 // facebookFailureText is the reply for a failed lookup. Hararest answers 403
-// with a message meant for the user (an age-restricted or private video);
-// anything else stays a plain "Gagal.".
+// (an age-restricted or private video) and 404 (a post without a video) with a
+// message meant for the user; anything else stays a plain "Gagal.".
 func facebookFailureText(err error) string {
 	var httpErr *api.HTTPError
-	if errors.As(err, &httpErr) && httpErr.Status == http.StatusForbidden && httpErr.Message != "" {
+	if errors.As(err, &httpErr) && httpErr.Message != "" &&
+		(httpErr.Status == http.StatusForbidden || httpErr.Status == http.StatusNotFound) {
 		return httpErr.Message
 	}
 	return "Gagal."
