@@ -55,7 +55,8 @@ Variabel penting:
 | `BASES3_API_KEY` | API key go-tempupload (salah satu nilai `API_KEYS` di go-tempupload), wajib untuk mengunggah. Dikirim sebagai header `X-API-Key` hanya ke origin `BASES3_URL`. | kosong |
 | `REMOVEBG_URL` | Endpoint API untuk command `removebg`. | kosong |
 | `COMFYUI_URL` | Alamat API gambar ComfyUI di Modal untuk command `.img`. | kosong |
-| `COMFYUI_TOKEN_ID` | ID proxy token Modal (`Modal-Key`). Dikirim hanya ke origin `COMFYUI_URL`. | kosong |
+| `COMFYUI_MODELS_URL` | Alamat daftar model di aplikasi Modal yang sama, untuk command `.model`. Kalau kosong, `.img` hanya memakai model bawaan. | kosong |
+| `COMFYUI_TOKEN_ID` | ID proxy token Modal (`Modal-Key`). Dikirim hanya ke origin `COMFYUI_URL` dan `COMFYUI_MODELS_URL`. | kosong |
 | `COMFYUI_TOKEN_SECRET` | Secret proxy token Modal (`Modal-Secret`). | kosong |
 | `TELEGRAM_BOT_TOKEN` | Token bot Telegram untuk `.telesticker`. | kosong |
 | `OPENAI_BASE_URL` | Base URL API OpenAI-compatible. | `https://api.openai.com/v1` |
@@ -109,6 +110,7 @@ BASES3_URL=https://s3.example.com
 BASES3_API_KEY=
 REMOVEBG_URL=
 COMFYUI_URL=
+COMFYUI_MODELS_URL=
 COMFYUI_TOKEN_ID=
 COMFYUI_TOKEN_SECRET=
 TELEGRAM_BOT_TOKEN=
@@ -162,10 +164,13 @@ Pencarian dan obrolan diproses Hararest lewat `BASEAPI_URL` dan `HARAREST_API_KE
 - `.cai reset` memulai obrolan baru dengan karakter aktif; di grup, kirim sebagai reply ke pesan karakter.
 - Batas: 20 pesan per user per 10 menit (tidak memotong kuota harian), satu pesan diproses sekaligus per obrolan, maksimal 2000 karakter per pesan.
 
-### Gambar dari teks (`.img`, `.gambar`)
+### Gambar dari teks (`.img`, `.gambar`, `.model`)
 
 `.img kucing oranye pakai jaket hujan` membuat gambar 1024×1024. Tambahkan `--tinggi` (832×1216) atau `--lebar` (1216×832) untuk bentuk lain. Teks maksimal 1000 karakter.
 
+- `.model` menampilkan model yang tersedia. `.model anime` atau `.model 3` menyimpan pilihan per orang (tabel `user_image_models`), bebas kuota. `.img <teks> --anime` memakai model itu sekali saja.
+- Daftar model dibaca dari API Modal dan disimpan 10 menit di memori, jadi model baru cukup ditambah di sana. Setiap model punya `name`, `description`, dan `prompt_style`.
+- Untuk model dengan `prompt_style` `tag`, AI bot mengubah teks menjadi tag bahasa Inggris dulu, lalu tag itu ikut diperiksa.
 - Jatah per orang per hari (reset 00.00 WIB): 3 gambar untuk user gratis, 20 untuk premium, tanpa batas untuk owner. Hanya gambar yang terkirim yang dihitung, di tabel `user_daily_images`. Untuk user gratis, setiap perintah tetap memakai kuota harian biasa.
 - Satu permintaan per orang dan maksimal 5 permintaan di seluruh bot. Satu permintaan dibatalkan setelah 5 menit.
 - Prompt diperiksa dulu oleh provider AI yang sama dengan `.ai`. Konten seksual dan yang merugikan orang sungguhan ditolak di semua chat, termasuk grup dengan NSFW aktif. Kalau pemeriksa tidak tersedia, gambar tidak dibuat.
