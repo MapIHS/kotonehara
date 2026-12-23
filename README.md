@@ -52,6 +52,7 @@ Variabel penting:
 | `BASEAPI_URL` | Base URL Hararest untuk downloader dan generator quote. | kosong |
 | `HARAREST_API_KEY` | API key Hararest (salah satu nilai `API_KEYS` di Hararest). Dikirim sebagai header `X-API-Key` hanya ke origin `BASEAPI_URL`. | kosong |
 | `BASES3_URL` | Base URL go-tempupload dengan endpoint `POST /upload/presign`. Bot meminta URL lalu PUT file langsung ke storage. | kosong |
+| `BASES3_API_KEY` | API key go-tempupload (salah satu nilai `API_KEYS` di go-tempupload), wajib untuk mengunggah. Dikirim sebagai header `X-API-Key` hanya ke origin `BASES3_URL`. | kosong |
 | `REMOVEBG_URL` | Endpoint API untuk command `removebg`. | kosong |
 | `TELEGRAM_BOT_TOKEN` | Token bot Telegram untuk `.telesticker`. | kosong |
 | `OPENAI_BASE_URL` | Base URL API OpenAI-compatible. | `https://api.openai.com/v1` |
@@ -102,6 +103,7 @@ DATABASE_URL=postgres://user:password@localhost:5432/kotonehara?sslmode=disable
 BASEAPI_URL=
 HARAREST_API_KEY=
 BASES3_URL=https://s3.example.com
+BASES3_API_KEY=
 REMOVEBG_URL=
 TELEGRAM_BOT_TOKEN=
 

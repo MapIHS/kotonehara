@@ -96,3 +96,50 @@ func TestUploadErrorStatus(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// presignServer signs uploads to a separate storage host, as go-tempupload does.
+func presignServer(t *testing.T, presignKey, storageKey *string) *httptest.Server {
+	t.Helper()
+	storage := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		*storageKey = r.Header.Get("X-API-Key")
+	}))
+	t.Cleanup(storage.Close)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*presignKey = r.Header.Get("X-API-Key")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
+			"key": "k1", "upload_url": storage.URL + "/put/k1", "method": "PUT",
+		}})
+	}))
+	t.Cleanup(api.Close)
+	return api
+}
+
+func TestUploadSendsAPIKeyOnlyToTheUploadService(t *testing.T) {
+	const key = "0123456789abcdef0123456789abcdef"
+	t.Setenv("BASES3_API_KEY", " "+key+"\n")
+	presignKey, storageKey := "unset", "unset"
+	api := presignServer(t, &presignKey, &storageKey)
+
+	if _, err := New(api.URL+"/", 5*time.Second).Upload("a.txt", []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if presignKey != key {
+		t.Errorf("upload service received key %q", presignKey)
+	}
+	if storageKey != "" {
+		t.Errorf("key leaked to storage: %q", storageKey)
+	}
+}
+
+func TestUploadWorksWithoutAPIKey(t *testing.T) {
+	t.Setenv("BASES3_API_KEY", "")
+	presignKey, storageKey := "unset", "unset"
+	api := presignServer(t, &presignKey, &storageKey)
+
+	if _, err := New(api.URL, 5*time.Second).Upload("a.txt", []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if presignKey != "" || storageKey != "" {
+		t.Errorf("unexpected key: presign %q, storage %q", presignKey, storageKey)
+	}
+}

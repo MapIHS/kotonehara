@@ -11,26 +11,32 @@ import (
 // BASEAPI_URL origin. Use it only for clients dedicated to Hararest: New's
 // plain *http.Transport is what .fetch relies on to pin public addresses.
 func WithHararestKey(c *Client) *Client {
-	c.HTTP.Transport = withHararestKey(c.HTTP.Transport, os.Getenv("BASEAPI_URL"), os.Getenv("HARAREST_API_KEY"))
+	return WithAPIKey(c, os.Getenv("BASEAPI_URL"), os.Getenv("HARAREST_API_KEY"))
+}
+
+// WithAPIKey makes c send key as X-API-Key to the origin of baseURL and to no
+// other host. An empty key leaves c unchanged.
+func WithAPIKey(c *Client, baseURL, key string) *Client {
+	c.HTTP.Transport = withAPIKey(c.HTTP.Transport, baseURL, key)
 	return c
 }
 
-// hararestKeyTransport adds X-API-Key to requests for the Hararest origin only.
-// Hararest clients also fetch third-party media URLs, and each redirect hop
-// passes through RoundTrip again, so the key is never sent to another host.
-type hararestKeyTransport struct {
+// apiKeyTransport adds X-API-Key to requests for one origin only. Clients also
+// reach other hosts (third-party media, presigned storage URLs), and each
+// redirect hop passes through RoundTrip again, so the key never follows.
+type apiKeyTransport struct {
 	base         http.RoundTripper
 	scheme, host string
 	key          string
 }
 
-func withHararestKey(base http.RoundTripper, baseURL, key string) http.RoundTripper {
+func withAPIKey(base http.RoundTripper, baseURL, key string) http.RoundTripper {
 	key = strings.TrimSpace(key)
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	if key == "" || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return base
 	}
-	return &hararestKeyTransport{base: base, scheme: u.Scheme, host: originHost(u), key: key}
+	return &apiKeyTransport{base: base, scheme: u.Scheme, host: originHost(u), key: key}
 }
 
 // originHost lowercases the host and drops the scheme's default port.
@@ -43,11 +49,11 @@ func originHost(u *url.URL) string {
 	return host + ":" + port
 }
 
-func (t *hararestKeyTransport) matches(u *url.URL) bool {
+func (t *apiKeyTransport) matches(u *url.URL) bool {
 	return strings.EqualFold(u.Scheme, t.scheme) && originHost(u) == t.host
 }
 
-func (t *hararestKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (t *apiKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !t.matches(req.URL) {
 		return t.base.RoundTrip(req)
 	}
