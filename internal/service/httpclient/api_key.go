@@ -17,26 +17,37 @@ func WithHararestKey(c *Client) *Client {
 // WithAPIKey makes c send key as X-API-Key to the origin of baseURL and to no
 // other host. An empty key leaves c unchanged.
 func WithAPIKey(c *Client, baseURL, key string) *Client {
-	c.HTTP.Transport = withAPIKey(c.HTTP.Transport, baseURL, key)
+	return WithHeaders(c, baseURL, map[string]string{"X-API-Key": key})
+}
+
+// WithHeaders makes c send headers to the origin of baseURL and to no other
+// host. If any value is empty c stays unchanged.
+func WithHeaders(c *Client, baseURL string, headers map[string]string) *Client {
+	c.HTTP.Transport = withHeaders(c.HTTP.Transport, baseURL, headers)
 	return c
 }
 
-// apiKeyTransport adds X-API-Key to requests for one origin only. Clients also
-// reach other hosts (third-party media, presigned storage URLs), and each
-// redirect hop passes through RoundTrip again, so the key never follows.
-type apiKeyTransport struct {
+// originHeaderTransport adds credentials to requests for one origin only.
+// Clients also reach other hosts (third-party media, presigned storage URLs),
+// and each redirect hop passes through RoundTrip again, so they never follow.
+type originHeaderTransport struct {
 	base         http.RoundTripper
 	scheme, host string
-	key          string
+	headers      map[string]string
 }
 
-func withAPIKey(base http.RoundTripper, baseURL, key string) http.RoundTripper {
-	key = strings.TrimSpace(key)
+func withHeaders(base http.RoundTripper, baseURL string, headers map[string]string) http.RoundTripper {
 	u, err := url.Parse(strings.TrimSpace(baseURL))
-	if key == "" || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if len(headers) == 0 || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return base
 	}
-	return &apiKeyTransport{base: base, scheme: u.Scheme, host: originHost(u), key: key}
+	trimmed := make(map[string]string, len(headers))
+	for name, value := range headers {
+		if trimmed[name] = strings.TrimSpace(value); trimmed[name] == "" {
+			return base
+		}
+	}
+	return &originHeaderTransport{base: base, scheme: u.Scheme, host: originHost(u), headers: trimmed}
 }
 
 // originHost lowercases the host and drops the scheme's default port.
@@ -49,16 +60,18 @@ func originHost(u *url.URL) string {
 	return host + ":" + port
 }
 
-func (t *apiKeyTransport) matches(u *url.URL) bool {
+func (t *originHeaderTransport) matches(u *url.URL) bool {
 	return strings.EqualFold(u.Scheme, t.scheme) && originHost(u) == t.host
 }
 
-func (t *apiKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (t *originHeaderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !t.matches(req.URL) {
 		return t.base.RoundTrip(req)
 	}
 	// A RoundTripper must not modify the caller's request.
 	clone := req.Clone(req.Context())
-	clone.Header.Set("X-API-Key", t.key)
+	for name, value := range t.headers {
+		clone.Header.Set(name, value)
+	}
 	return t.base.RoundTrip(clone)
 }

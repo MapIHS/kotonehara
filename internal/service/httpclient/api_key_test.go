@@ -63,7 +63,7 @@ func TestHararestKeyNotForwardedAcrossRedirects(t *testing.T) {
 }
 
 func TestHararestKeyMatchesDefaultPortsAndCase(t *testing.T) {
-	transport := withAPIKey(http.DefaultTransport, "https://API.Example.com/", testKey).(*apiKeyTransport)
+	transport := withHeaders(http.DefaultTransport, "https://API.Example.com/", map[string]string{"X-API-Key": testKey}).(*originHeaderTransport)
 	for _, url := range []string{"https://api.example.com/api/x", "https://api.example.com:443/api/x"} {
 		req := httptest.NewRequest(http.MethodGet, url, nil)
 		if !transport.matches(req.URL) {
@@ -80,13 +80,13 @@ func TestHararestKeyMatchesDefaultPortsAndCase(t *testing.T) {
 
 func TestHararestKeyDisabledWithoutConfiguration(t *testing.T) {
 	base := http.DefaultTransport
-	if withAPIKey(base, "https://api.example.com", "") != base {
+	if withHeaders(base, "https://api.example.com", map[string]string{"X-API-Key": ""}) != base {
 		t.Fatal("transport wrapped without a key")
 	}
-	if withAPIKey(base, "", testKey) != base {
+	if withHeaders(base, "", map[string]string{"X-API-Key": testKey}) != base {
 		t.Fatal("transport wrapped without a base URL")
 	}
-	if withAPIKey(base, "not a url", testKey) != base {
+	if withHeaders(base, "not a url", map[string]string{"X-API-Key": testKey}) != base {
 		t.Fatal("transport wrapped with an invalid base URL")
 	}
 }
@@ -104,5 +104,39 @@ func TestSharedClientNeverCarriesTheKey(t *testing.T) {
 	get(t, client, hararest.URL+"/api/jobs/x")
 	if *hararestKey != "" {
 		t.Fatalf("general-purpose client sent the key: %q", *hararestKey)
+	}
+}
+
+func TestHeadersSentOnlyToTheirOrigin(t *testing.T) {
+	var foreign http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		foreign = r.Header.Clone()
+	}))
+	defer other.Close()
+	var own http.Header
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		own = r.Header.Clone()
+		if r.URL.Path == "/away" {
+			http.Redirect(w, r, other.URL, http.StatusSeeOther)
+		}
+	}))
+	defer service.Close()
+
+	client := WithHeaders(New("", 5*time.Second), service.URL, map[string]string{"Modal-Key": "id", "Modal-Secret": testKey})
+	get(t, client, service.URL+"/away")
+	if own.Get("Modal-Key") != "id" || own.Get("Modal-Secret") != testKey {
+		t.Fatalf("service did not get both headers: %v", own)
+	}
+	if foreign == nil || foreign.Get("Modal-Key") != "" || foreign.Get("Modal-Secret") != "" {
+		t.Fatalf("headers followed a redirect: %v", foreign)
+	}
+}
+
+func TestHeadersNeedEveryValue(t *testing.T) {
+	client := New("", time.Second)
+	before := client.HTTP.Transport
+	WithHeaders(client, "https://api.example.com", map[string]string{"Modal-Key": "id", "Modal-Secret": " "})
+	if client.HTTP.Transport != before {
+		t.Fatal("transport wrapped although one header value is missing")
 	}
 }

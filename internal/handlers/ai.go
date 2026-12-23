@@ -92,24 +92,12 @@ func aiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg confi
 	if quoted := strings.TrimSpace(aiQuotedText(m)); quoted != "" {
 		prompt = fmt.Sprintf("Kutipan (data):\n%.1500s\nPertanyaan pengguna:\n%s", quoted, prompt)
 	}
-	providers := make([]openai.Provider, 0, len(cfg.OpenAIProviders))
-	for _, provider := range cfg.OpenAIProviders {
-		if !provider.Enabled {
-			continue
-		}
-		for _, model := range provider.Models {
-			providers = append(providers, openai.Provider{Name: provider.Name, BaseURL: provider.BaseURL, APIKey: provider.APIKey, Model: model})
-		}
-	}
-	if len(providers) == 0 {
-		providers = append(providers, openai.Provider{BaseURL: cfg.OpenAIBaseURL, APIKey: cfg.OpenAIAPIKey, Model: cfg.OpenAIModel})
-	}
 
 	preferred := ""
 	if web || len(query) > 800 || strings.Contains(query, "```") {
 		preferred = cfg.AIReasoningModel
 	}
-	ai := aiRouterFor(providers, cfg.OpenAITimeout)
+	ai := aiRouterFor(aiProviders(cfg), cfg.OpenAITimeout)
 	answer, err := ai.Agent(ctx, preferred, aiMessages(cfg.OpenAISystemPrompt, prompt, memory), aiTools(m.IsGroup, cfg.Prefix))
 	if err != nil {
 		m.Reply(ctx, "AI belum bisa menyelesaikan permintaan. Coba lagi atau sederhanakan pertanyaan.")
@@ -157,6 +145,24 @@ func aiMessages(systemPrompt, prompt string, m store.AIMemory) []openai.Message 
 		messages = append(messages, openai.Message{Role: "user", Content: t.Question}, openai.Message{Role: "assistant", Content: t.Answer})
 	}
 	return append(messages, openai.Message{Role: "user", Content: prompt})
+}
+
+// aiProviders lists every enabled provider and model, or the single
+// OPENAI_BASE_URL provider when no rotation is configured.
+func aiProviders(cfg config.Config) []openai.Provider {
+	providers := make([]openai.Provider, 0, len(cfg.OpenAIProviders))
+	for _, provider := range cfg.OpenAIProviders {
+		if !provider.Enabled {
+			continue
+		}
+		for _, model := range provider.Models {
+			providers = append(providers, openai.Provider{Name: provider.Name, BaseURL: provider.BaseURL, APIKey: provider.APIKey, Model: model})
+		}
+	}
+	if len(providers) == 0 {
+		providers = append(providers, openai.Provider{BaseURL: cfg.OpenAIBaseURL, APIKey: cfg.OpenAIAPIKey, Model: cfg.OpenAIModel})
+	}
+	return providers
 }
 
 func aiRouterFor(providers []openai.Provider, timeout time.Duration) *openai.Router {
