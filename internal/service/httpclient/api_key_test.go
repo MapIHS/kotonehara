@@ -63,7 +63,7 @@ func TestHararestKeyNotForwardedAcrossRedirects(t *testing.T) {
 }
 
 func TestHararestKeyMatchesDefaultPortsAndCase(t *testing.T) {
-	transport := withHararestKey(http.DefaultTransport, "https://API.Example.com/", testKey).(*hararestKeyTransport)
+	transport := withAPIKey(http.DefaultTransport, "https://API.Example.com/", testKey).(*apiKeyTransport)
 	for _, url := range []string{"https://api.example.com/api/x", "https://api.example.com:443/api/x"} {
 		req := httptest.NewRequest(http.MethodGet, url, nil)
 		if !transport.matches(req.URL) {
@@ -80,13 +80,13 @@ func TestHararestKeyMatchesDefaultPortsAndCase(t *testing.T) {
 
 func TestHararestKeyDisabledWithoutConfiguration(t *testing.T) {
 	base := http.DefaultTransport
-	if withHararestKey(base, "https://api.example.com", "") != base {
+	if withAPIKey(base, "https://api.example.com", "") != base {
 		t.Fatal("transport wrapped without a key")
 	}
-	if withHararestKey(base, "", testKey) != base {
+	if withAPIKey(base, "", testKey) != base {
 		t.Fatal("transport wrapped without a base URL")
 	}
-	if withHararestKey(base, "not a url", testKey) != base {
+	if withAPIKey(base, "not a url", testKey) != base {
 		t.Fatal("transport wrapped with an invalid base URL")
 	}
 }
