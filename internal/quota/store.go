@@ -107,9 +107,20 @@ func (s *store) IsPremium(ctx context.Context, jid string) (bool, error) {
 
 }
 
-// IncrementAndGet atomically increments the daily usage counter for a JID
-// using a lazy-reset UPSERT. Returns the new count after increment.
+// Daily counters share one shape, so queries take the table as a constant.
+const (
+	usageTable  = "user_daily_usage"
+	imagesTable = "user_daily_images"
+)
+
+// IncrementAndGet atomically increments the daily command counter for a JID.
+// Returns the new count after increment.
 func (s *store) IncrementAndGet(ctx context.Context, jid string) (int, error) {
+	return s.incrementDaily(ctx, usageTable, jid)
+}
+
+// incrementDaily increments a daily counter using a lazy-reset UPSERT.
+func (s *store) incrementDaily(ctx context.Context, table, jid string) (int, error) {
 	today := s.todayWIBExpr()
 	now := s.nowExpr()
 
@@ -117,12 +128,12 @@ func (s *store) IncrementAndGet(ctx context.Context, jid string) (int, error) {
 	usageCol := "usage_count"
 	resetCol := "reset_date"
 	if s.isPG {
-		usageCol = "user_daily_usage.usage_count"
-		resetCol = "user_daily_usage.reset_date"
+		usageCol = table + ".usage_count"
+		resetCol = table + ".reset_date"
 	}
 
 	q := fmt.Sprintf(
-		`INSERT INTO user_daily_usage (jid, usage_count, reset_date, updated_at)
+		`INSERT INTO %s (jid, usage_count, reset_date, updated_at)
 		 VALUES (%s, 1, %s, %s)
 		 ON CONFLICT(jid) DO UPDATE SET
 		   usage_count = CASE
@@ -135,6 +146,7 @@ func (s *store) IncrementAndGet(ctx context.Context, jid string) (int, error) {
 		   END,
 		   updated_at = %s
 		 RETURNING usage_count`,
+		table,
 		s.ph(1), today, now,
 		resetCol, today,
 		usageCol,
@@ -153,11 +165,15 @@ func (s *store) IncrementAndGet(ctx context.Context, jid string) (int, error) {
 
 // GetUsage returns the current usage count for a JID without incrementing.
 func (s *store) GetUsage(ctx context.Context, jid string) (int, string, error) {
+	return s.getDaily(ctx, usageTable, jid)
+}
+
+func (s *store) getDaily(ctx context.Context, table, jid string) (int, string, error) {
 	var count int
 	var resetDate string
 	q := fmt.Sprintf(
-		`SELECT usage_count, reset_date FROM user_daily_usage WHERE jid = %s`,
-		s.ph(1),
+		`SELECT usage_count, reset_date FROM %s WHERE jid = %s`,
+		table, s.ph(1),
 	)
 	err := s.db.QueryRowContext(ctx, q, jid).Scan(&count, &resetDate)
 	if err == sql.ErrNoRows {

@@ -25,6 +25,12 @@ func getMigrations(driver string) []string {
 				reset_date  TEXT NOT NULL,
 				updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 			)`,
+			`CREATE TABLE IF NOT EXISTS user_daily_images (
+				jid         TEXT PRIMARY KEY,
+				usage_count INTEGER NOT NULL DEFAULT 0,
+				reset_date  TEXT NOT NULL,
+				updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
 		}
 	}
 	// PostgreSQL
@@ -36,6 +42,12 @@ func getMigrations(driver string) []string {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
 		`CREATE TABLE IF NOT EXISTS user_daily_usage (
+			jid         TEXT PRIMARY KEY,
+			usage_count INTEGER NOT NULL DEFAULT 0,
+			reset_date  TEXT NOT NULL,
+			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS user_daily_images (
 			jid         TEXT PRIMARY KEY,
 			usage_count INTEGER NOT NULL DEFAULT 0,
 			reset_date  TEXT NOT NULL,
@@ -58,6 +70,7 @@ func MigrateIdentityAliases(ctx context.Context, db *sqlx.DB) error {
 	rows, err := db.QueryxContext(ctx, `
 		SELECT m.lid, m.pn FROM whatsmeow_lid_map m
 		WHERE EXISTS (SELECT 1 FROM user_daily_usage u WHERE u.jid = m.lid || '@lid')
+		   OR EXISTS (SELECT 1 FROM user_daily_images i WHERE i.jid = m.lid || '@lid')
 		   OR EXISTS (SELECT 1 FROM premium_users p WHERE p.jid = m.lid || '@lid')
 		   OR EXISTS (SELECT 1 FROM premium_users p WHERE p.added_by = m.lid || '@lid')`)
 	if err != nil {
@@ -92,6 +105,7 @@ func normalizeQuotaRows(ctx context.Context, db *sqlx.DB) error {
 	var jids []string
 	if err := db.SelectContext(ctx, &jids, `
 		SELECT jid FROM user_daily_usage
+		UNION SELECT jid FROM user_daily_images
 		UNION SELECT jid FROM premium_users
 		UNION SELECT added_by FROM premium_users`); err != nil {
 		return fmt.Errorf("read legacy quota identities: %w", err)
@@ -108,6 +122,44 @@ func normalizeQuotaRows(ctx context.Context, db *sqlx.DB) error {
 	return nil
 }
 
+// mergeDailyCounter moves alias's row of one daily counter into canonical's:
+// same-day counts add up, otherwise the most recent day wins.
+func mergeDailyCounter(ctx context.Context, tx *sqlx.Tx, table, canonical, alias string) error {
+	query, args, err := sqlx.In(`SELECT jid, usage_count, reset_date, updated_at FROM `+table+` WHERE jid IN (?, ?)`, canonical, alias)
+	if err != nil {
+		return err
+	}
+	var usages []usageMigrationRow
+	if err := tx.SelectContext(ctx, &usages, tx.Rebind(query), args...); err != nil {
+		return fmt.Errorf("read %s aliases: %w", table, err)
+	}
+	hasAlias := false
+	latestDate := ""
+	latestUpdate := time.Time{}
+	count := 0
+	for _, usage := range usages {
+		hasAlias = hasAlias || usage.JID == alias
+		if usage.ResetDate > latestDate {
+			latestDate, count = usage.ResetDate, usage.UsageCount
+		} else if usage.ResetDate == latestDate {
+			count += usage.UsageCount
+		}
+		if usage.UpdatedAt.After(latestUpdate) {
+			latestUpdate = usage.UpdatedAt
+		}
+	}
+	if !hasAlias {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM `+table+` WHERE jid IN (?, ?)`), canonical, alias); err != nil {
+		return fmt.Errorf("delete %s aliases: %w", table, err)
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO `+table+` (jid, usage_count, reset_date, updated_at) VALUES (?, ?, ?, ?)`), canonical, count, latestDate, latestUpdate); err != nil {
+		return fmt.Errorf("write canonical %s: %w", table, err)
+	}
+	return nil
+}
+
 func mergeQuotaIdentity(ctx context.Context, db *sqlx.DB, canonical, alias string) error {
 	tx, err := db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -115,40 +167,9 @@ func mergeQuotaIdentity(ctx context.Context, db *sqlx.DB, canonical, alias strin
 	}
 	defer tx.Rollback()
 
-	query, args, err := sqlx.In(`SELECT jid, usage_count, reset_date, updated_at FROM user_daily_usage WHERE jid IN (?, ?)`, canonical, alias)
-	if err != nil {
-		return err
-	}
-	var usages []usageMigrationRow
-	if err := tx.SelectContext(ctx, &usages, db.Rebind(query), args...); err != nil {
-		return fmt.Errorf("read usage aliases: %w", err)
-	}
-	hasUsageAlias := false
-	for _, usage := range usages {
-		if usage.JID == alias {
-			hasUsageAlias = true
-			break
-		}
-	}
-	if hasUsageAlias {
-		latestDate := ""
-		latestUpdate := time.Time{}
-		count := 0
-		for _, usage := range usages {
-			if usage.ResetDate > latestDate {
-				latestDate, count = usage.ResetDate, usage.UsageCount
-			} else if usage.ResetDate == latestDate {
-				count += usage.UsageCount
-			}
-			if usage.UpdatedAt.After(latestUpdate) {
-				latestUpdate = usage.UpdatedAt
-			}
-		}
-		if _, err := tx.ExecContext(ctx, db.Rebind(`DELETE FROM user_daily_usage WHERE jid IN (?, ?)`), canonical, alias); err != nil {
-			return fmt.Errorf("delete usage aliases: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, db.Rebind(`INSERT INTO user_daily_usage (jid, usage_count, reset_date, updated_at) VALUES (?, ?, ?, ?)`), canonical, count, latestDate, latestUpdate); err != nil {
-			return fmt.Errorf("write canonical usage: %w", err)
+	for _, table := range []string{usageTable, imagesTable} {
+		if err := mergeDailyCounter(ctx, tx, table, canonical, alias); err != nil {
+			return err
 		}
 	}
 
@@ -158,7 +179,7 @@ func mergeQuotaIdentity(ctx context.Context, db *sqlx.DB, canonical, alias strin
 		ExpiresAt *time.Time `db:"expires_at"`
 		CreatedAt time.Time  `db:"created_at"`
 	}
-	query, args, err = sqlx.In(`SELECT jid, added_by, expires_at, created_at FROM premium_users WHERE jid IN (?, ?)`, canonical, alias)
+	query, args, err := sqlx.In(`SELECT jid, added_by, expires_at, created_at FROM premium_users WHERE jid IN (?, ?)`, canonical, alias)
 	if err != nil {
 		return err
 	}
