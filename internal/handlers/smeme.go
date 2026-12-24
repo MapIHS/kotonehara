@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
@@ -23,7 +22,7 @@ func smeme(ctx context.Context, client *clients.Client, m *message.Message, _ co
 			crop, ok = parseStickerCrop(fields[0] + " " + fields[1])
 		}
 		if !ok {
-			_, _ = m.Reply(ctx, "Format: .smeme -c atas teks atas|teks bawah. "+stickerCropUsage)
+			m.Fail(ctx, "Format: .smeme -c atas teks atas|teks bawah. "+stickerCropUsage, nil)
 			return
 		}
 		args = strings.TrimSpace(strings.TrimPrefix(args, fields[0]))
@@ -37,7 +36,7 @@ func smeme(ctx context.Context, client *clients.Client, m *message.Message, _ co
 
 	raw, err := client.DownloadMedia(ctx, m)
 	if err != nil || len(raw) == 0 {
-		m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diambil, yaa."))
+		failMedia(ctx, m, err, "Gambarnya belum bisa diambil, yaa.")
 		return
 	}
 
@@ -52,18 +51,18 @@ func smeme(ctx context.Context, client *clients.Client, m *message.Message, _ co
 	}
 
 	if err != nil {
-		m.Reply(ctx, "Gagal bikin meme: "+err.Error())
+		m.FailDetail(ctx, "Gagal bikin meme", err)
 		return
 	}
 
 	stc, err := sticker.BuildSticker(ctx, memeData, m.PushName, isVideo, false)
 	if err != nil {
-		m.Reply(ctx, fmt.Sprintf("Ada yang salah: %s", err))
+		m.FailDetail(ctx, "Ada yang salah", err)
 		return
 	}
 
 	if _, err := client.SendSticker(ctx, m.From, stc, false, sticker.IsAnimatedWebP(stc), m.ID); err != nil {
-		m.Reply(ctx, "Stikernya belum bisa dikirim, yaa.")
+		m.Fail(ctx, "Stikernya belum bisa dikirim, yaa.", err)
 		return
 	}
 }

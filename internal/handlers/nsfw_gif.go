@@ -40,30 +40,30 @@ func nsfwGif(ctx context.Context, client *clients.Client, m *message.Message, cf
 	}
 
 	if !valid {
-		m.Reply(ctx, fmt.Sprintf("❌ Kategori tidak valid. Kategori yang tersedia: %s", strings.Join(categories, ", ")))
+		m.FailText(ctx, "Kategori GIF tidak valid", fmt.Sprintf("❌ Kategori tidak valid. Kategori yang tersedia: %s", strings.Join(categories, ", ")), nil)
 		return
 	}
 
 	if cfg.BASEApiURL == "" {
-		m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+		m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 		return
 	}
 
 	ap := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	url, err := ap.PurrBot(ctx, cat)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengambil gif: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengambil gif", err)
 		return
 	}
 
 	buff, err := client.FetchBytes(url)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengunduh gif: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengunduh gif", err)
 		return
 	}
 
 	_, err = client.SendVideo(ctx, m.From, buff, true, "", m.ID)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengirim gif: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengirim gif", err)
 	}
 }

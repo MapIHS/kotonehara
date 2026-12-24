@@ -29,18 +29,18 @@ func init() {
 			if reason == "" {
 				reason = "Tanpa alasan"
 			} else if utf8.RuneCountInString(reason) > maxAFKReasonRunes {
-				_, _ = m.Reply(ctx, "Alasan AFK terlalu panjang. Maksimal 300 karakter.")
+				m.Fail(ctx, "Alasan AFK terlalu panjang. Maksimal 300 karakter.", nil)
 				return
 			}
 
 			jids := afkJIDs(ctx, client, m.Sender, m.SenderAlt)
 			if len(jids) == 0 {
-				_, _ = m.Reply(ctx, "Identitas pengirim tidak valid.")
+				m.Fail(ctx, "Identitas pengirim tidak valid.", nil)
 				return
 			}
 			if err := store.SetAFK(ctx, jids[0], reason, jids[1:]...); err != nil {
 				log.Printf("set AFK: %v", err)
-				_, _ = m.Reply(ctx, "Status AFK belum bisa disimpan.")
+				m.Fail(ctx, "Status AFK belum bisa disimpan.", err)
 				return
 			}
 

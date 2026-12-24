@@ -191,7 +191,7 @@ func (s *imageService) run(ctx context.Context, m *message.Message) {
 	}
 	req, problem := parseImageRequest(m.Query, models)
 	if problem != "" {
-		m.Reply(ctx, problem)
+		m.FailText(ctx, "Permintaan gambar tidak valid", problem, nil)
 		return
 	}
 	saved := ""
@@ -203,14 +203,14 @@ func (s *imageService) run(ctx context.Context, m *message.Message) {
 	}
 	model, problem := pickImageModel(models, req.model, saved)
 	if problem != "" {
-		m.Reply(ctx, problem)
+		m.FailText(ctx, "Model gambar tidak bisa dipakai", problem, nil)
 		return
 	}
 	// The allowance is read inside the queue: two quick messages from one
 	// person could otherwise both pass on the last image.
 	leave, problem := s.queue.enter(imageUser(m))
 	if problem != "" {
-		m.Reply(ctx, problem)
+		m.FailText(ctx, "Antrean gambar penuh", problem, nil)
 		return
 	}
 	defer leave()
@@ -229,7 +229,7 @@ func (s *imageService) run(ctx context.Context, m *message.Message) {
 			return
 		}
 		if allowance.Left() == 0 {
-			m.Reply(ctx, fmt.Sprintf("Jatah gambarmu hari ini sudah habis (%d gambar). Jatah baru mulai pukul 00.00 WIB, yaa.", allowance.Limit))
+			m.FailText(ctx, "Jatah gambar harian habis", fmt.Sprintf("Jatah gambarmu hari ini sudah habis (%d gambar). Jatah baru mulai pukul 00.00 WIB, yaa.", allowance.Limit), nil)
 			return
 		}
 		caption = append(caption, fmt.Sprintf("Sisa jatah gambar hari ini: %d dari %d", allowance.Left()-1, allowance.Limit))
@@ -249,7 +249,7 @@ func (s *imageService) run(ctx context.Context, m *message.Message) {
 	err = s.check(checkCtx, req.prompt, tags)
 	cancelCheck()
 	if errors.Is(err, errPromptRefused) {
-		m.Reply(ctx, "Gambar itu tidak bisa dibuatkan. Konten seksual atau yang merugikan orang sungguhan tidak diizinkan, yaa.")
+		m.Fail(ctx, "Gambar itu tidak bisa dibuatkan. Konten seksual atau yang merugikan orang sungguhan tidak diizinkan, yaa.", nil)
 		return
 	}
 	if err != nil {
@@ -282,14 +282,14 @@ func (s *imageService) run(ctx context.Context, m *message.Message) {
 
 // fail logs the cause, never the prompt, and answers even while the bot shuts
 // down: the connection stays up briefly after ctx is canceled.
-func (s *imageService) fail(ctx context.Context, m *message.Message, stage string, err error, reply string) {
+func (s *imageService) fail(ctx context.Context, m *message.Message, stage message.Reason, err error, reply string) {
 	log.Printf("img: %s: %v", stage, err)
 	if ctx.Err() != nil {
 		reply = "Bot sedang restart, jadi gambarnya batal dibuat. Kirim lagi sebentar lagi, yaa."
 	}
 	replyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	m.Reply(replyCtx, reply)
+	m.FailText(replyCtx, "Gambar gagal di tahap "+stage, reply, err)
 }
 
 var (
@@ -315,7 +315,7 @@ func imageBackend(cfg config.Config) (*comfyui.Client, *imageCatalog, bool) {
 func imageCmd(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	backend, catalog, ok := imageBackend(cfg)
 	if !ok {
-		m.Reply(ctx, "Fitur gambar belum dikonfigurasi.")
+		m.Fail(ctx, "Fitur gambar belum dikonfigurasi.", nil)
 		return
 	}
 	ask := func(ctx context.Context, messages []openai.Message) (string, error) {

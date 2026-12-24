@@ -26,3 +26,5 @@ func albumResultError(err error, sent, total int) error {
 type AlbumHTTPError struct{ StatusCode int }
 
 func (e *AlbumHTTPError) Error() string { return fmt.Sprintf("download media: HTTP %d", e.StatusCode) }
+
+func (e *AlbumHTTPError) LogReason() string { return fmt.Sprintf("HTTP %d", e.StatusCode) }

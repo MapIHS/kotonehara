@@ -47,7 +47,7 @@ func init() {
 
 func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if cfg.BASEApiURL == "" {
-		m.Reply(ctx, "BASEAPI_URL belum diatur, yaa.")
+		m.Fail(ctx, "BASEAPI_URL belum diatur, yaa.", nil)
 		return
 	}
 
@@ -95,7 +95,7 @@ func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 			var err error
 			senderJID, err = types.ParseJID(participant)
 			if err != nil {
-				m.Reply(ctx, "Identitas pengirim quote tidak valid.")
+				m.Fail(ctx, "Identitas pengirim quote tidak valid.", err)
 				return
 			}
 		}
@@ -114,7 +114,7 @@ func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 			var err error
 			senderJID, err = types.ParseJID(participant)
 			if err != nil {
-				m.Reply(ctx, "Identitas pengirim quote tidak valid.")
+				m.Fail(ctx, "Identitas pengirim quote tidak valid.", err)
 				return
 			}
 		}
@@ -140,7 +140,7 @@ func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 				var err error
 				nestedJID, err = types.ParseJID(participant)
 				if err != nil {
-					m.Reply(ctx, "Identitas pengirim reply tidak valid.")
+					m.Fail(ctx, "Identitas pengirim reply tidak valid.", err)
 					return
 				}
 			} else {
@@ -165,7 +165,7 @@ func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	}
 
 	if text == "" && qMsg.GetImageMessage() == nil {
-		m.Reply(ctx, "Usage:\n.qc <text>\n.qc <color> | <text>\n.qc <reply>\n.fqc <text> (fake quote)")
+		m.Fail(ctx, "Usage:\n.qc <text>\n.qc <color> | <text>\n.qc <reply>\n.fqc <text> (fake quote)", nil)
 		return
 	}
 
@@ -253,18 +253,20 @@ func quoteCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	qc := quote.New(cfg.BASEApiURL+"api/quote/generate", 30*time.Second)
 	imgBytes, err := qc.Generate(opCtx, payload)
 	if err != nil {
-		m.Reply(ctx, fmt.Sprintf("Gagal membuat quote: %s", err))
+		m.FailDetail(ctx, "Gagal membuat quote", err)
 		return
 	}
 
 	// Convert to sticker
 	stcBytes, err := sticker.BuildSticker(opCtx, imgBytes, m.PushName, false, false)
 	if err != nil {
-		m.Reply(ctx, "Gagal membuat stiker.")
+		m.Fail(ctx, "Gagal membuat stiker.", err)
 		return
 	}
 
-	_, _ = client.SendSticker(opCtx, m.From, stcBytes, false, false, m.ID)
+	if _, err := client.SendSticker(opCtx, m.From, stcBytes, false, false, m.ID); err != nil {
+		m.Failed("Stiker quote gagal dikirim", err)
+	}
 }
 
 func getMsgText(msg *waE2E.Message) string {

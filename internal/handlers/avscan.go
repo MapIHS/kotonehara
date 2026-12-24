@@ -27,12 +27,12 @@ func init() {
 
 func handleAvscan(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if strings.TrimSpace(cfg.BASEApiURL) == "" {
-		_, _ = m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+		m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 		return
 	}
 
 	if m.IsVideo || m.IsQuotedVideo || m.IsGif || m.IsQuotedGif {
-		_, _ = m.Reply(ctx, "Perintah ini hanya mendukung gambar, bukan video atau GIF.")
+		m.Fail(ctx, "Perintah ini hanya mendukung gambar, bukan video atau GIF.", nil)
 		return
 	}
 
@@ -44,7 +44,7 @@ func handleAvscan(ctx context.Context, client *clients.Client, m *message.Messag
 		raw, err := client.DownloadMedia(dlCtx, m)
 		cancel()
 		if err != nil || len(raw) == 0 {
-			_, _ = m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
+			failMedia(ctx, m, err, "Gambarnya belum bisa diunduh.")
 			return
 		}
 		imageBytes = raw
@@ -52,11 +52,11 @@ func handleAvscan(ctx context.Context, client *clients.Client, m *message.Messag
 		if strings.HasPrefix(queryURL, "http://") || strings.HasPrefix(queryURL, "https://") {
 			imageURL = queryURL
 		} else {
-			_, _ = m.Reply(ctx, "URL gambar tidak valid. Awali dengan http:// atau https://.")
+			m.Fail(ctx, "URL gambar tidak valid. Awali dengan http:// atau https://.", nil)
 			return
 		}
 	} else {
-		_, _ = m.Reply(ctx, "Kirim atau balas gambar, atau sertakan URL gambar dengan perintah ini.")
+		m.Fail(ctx, "Kirim atau balas gambar, atau sertakan URL gambar dengan perintah ini.", nil)
 		return
 	}
 
@@ -68,12 +68,12 @@ func handleAvscan(ctx context.Context, client *clients.Client, m *message.Messag
 	apiClient := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	results, err := apiClient.AVScan(opCtx, imageBytes, imageURL)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Pencarian gagal: "+err.Error())
+		m.FailDetail(ctx, "Pencarian gagal", err)
 		return
 	}
 
 	if len(results) == 0 {
-		_, _ = m.Reply(ctx, "Tidak menemukan hasil yang cocok untuk gambar ini.")
+		m.Fail(ctx, "Tidak menemukan hasil yang cocok untuk gambar ini.", nil)
 		return
 	}
 

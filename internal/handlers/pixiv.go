@@ -26,7 +26,7 @@ func init() {
 			ap := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			res, err := ap.Pixiv(ctx, m.Query)
 			if err != nil || res == nil {
-				m.Reply(ctx, "Gagal mendapatkan data Pixiv. Pastikan ID atau URL valid.")
+				m.Fail(ctx, "Gagal mendapatkan data Pixiv. Pastikan ID atau URL valid.", err)
 				return
 			}
 
@@ -57,7 +57,7 @@ func init() {
 			}
 
 			if len(albumMedia) == 0 {
-				m.Reply(ctx, "Gagal mengirim gambar Pixiv.")
+				m.Fail(ctx, "Gagal mengirim gambar Pixiv.", nil)
 				return
 			}
 
@@ -77,14 +77,14 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			query, mode, err := parsePixivQuery(m.Query)
 			if err != nil {
-				m.Reply(ctx, err.Error())
+				m.FailText(ctx, "Permintaan Pixiv tidak valid", err.Error(), err)
 				return
 			}
 			m.Reply(ctx, "Tunggu Sebentar ya.")
 			ap := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			res, err := ap.PixivSearch(ctx, query, mode)
 			if err != nil || res == nil || len(res.Results) == 0 {
-				m.Reply(ctx, "Tidak menemukan hasil atau terjadi kesalahan saat mencari di Pixiv.")
+				m.Fail(ctx, "Tidak menemukan hasil atau terjadi kesalahan saat mencari di Pixiv.", err)
 				return
 			}
 
@@ -110,7 +110,7 @@ func init() {
 			}
 
 			if len(albumMedia) == 0 {
-				m.Reply(ctx, "Gagal mengirim gambar dari hasil pencarian Pixiv.")
+				m.Fail(ctx, "Gagal mengirim gambar dari hasil pencarian Pixiv.", nil)
 				return
 			}
 

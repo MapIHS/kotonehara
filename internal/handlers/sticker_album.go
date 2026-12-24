@@ -33,7 +33,7 @@ type albumStickerDeps struct {
 func stickerFromAlbum(ctx context.Context, client *clients.Client, m *message.Message, crop sticker.Crop) {
 	items := client.AlbumMedia(m.From, m.QuotedAlbumID)
 	if len(items) == 0 {
-		_, _ = m.Reply(ctx, "Foto di album ini belum tersimpan (mungkin dikirim sebelum bot aktif). Balas salah satu fotonya langsung, yaa.")
+		m.Fail(ctx, "Foto di album ini belum tersimpan (mungkin dikirim sebelum bot aktif). Balas salah satu fotonya langsung, yaa.", nil)
 		return
 	}
 
@@ -78,11 +78,11 @@ func stickerFromAlbum(ctx context.Context, client *clients.Client, m *message.Me
 	log.Printf("album sticker: sent=%d requested=%d", sent, total)
 	switch {
 	case sent == 0 && tooLarge > 0 && tooLarge == total:
-		_, _ = m.Reply(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba potong videonya jadi lebih pendek, yaa.")
+		m.Fail(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba potong videonya jadi lebih pendek, yaa.", nil)
 	case sent == 0:
-		_, _ = m.Reply(ctx, "Stiker dari album ini belum bisa dibuat, yaa.")
+		m.Fail(ctx, "Stiker dari album ini belum bisa dibuat, yaa.", nil)
 	default:
-		_, _ = m.Reply(ctx, fmt.Sprintf("%d dari %d stiker berhasil dibuat, yaa.", sent, total))
+		m.FailText(ctx, "Hanya sebagian stiker album dibuat", fmt.Sprintf("%d dari %d stiker berhasil dibuat, yaa.", sent, total), nil)
 	}
 }
 

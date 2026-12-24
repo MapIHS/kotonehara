@@ -50,7 +50,7 @@ func init() {
 		ShowWait:    true,
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			if m.Media == nil || m.IsVideo || m.IsQuotedVideo || m.IsGif || m.IsQuotedGif {
-				m.Reply(ctx, "Kirim atau balas screenshot anime (bukan video/dokumen) dengan perintah ini untuk mencari judulnya.")
+				m.Fail(ctx, "Kirim atau balas screenshot anime (bukan video/dokumen) dengan perintah ini untuk mencari judulnya.", nil)
 				return
 			}
 
@@ -59,19 +59,19 @@ func init() {
 
 			raw, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(raw) == 0 {
-				m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
+				failMedia(ctx, m, err, "Gambarnya belum bisa diunduh.")
 				return
 			}
 
 			apiClient := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			traceRes, err := apiClient.SearchTraceMoe(opCtx, raw)
 			if err != nil {
-				m.Reply(ctx, "Gagal mencari di trace.moe: "+err.Error())
+				m.FailDetail(ctx, "Gagal mencari di trace.moe", err)
 				return
 			}
 
 			if len(traceRes.Result) == 0 {
-				m.Reply(ctx, "Tidak menemukan hasil yang cocok untuk gambar ini.")
+				m.Fail(ctx, "Tidak menemukan hasil yang cocok untuk gambar ini.", nil)
 				return
 			}
 
@@ -86,7 +86,7 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 		if !adult || !m.IsGroup || nsfwEnabled(m.From.ToNonAD().String()) {
 			return false
 		}
-		_, _ = m.Reply(ctx, "Hasil trace ini berlabel 18+ (NSFW) dan diblokir karena NSFW nonaktif di grup ini. Admin dapat mengaturnya dengan .nsfw.")
+		m.Fail(ctx, "Hasil trace ini berlabel 18+ (NSFW) dan diblokir karena NSFW nonaktif di grup ini. Admin dapat mengaturnya dengan .nsfw.", nil)
 		return true
 	}
 	// Reject trace.moe's adult flag before requesting metadata or downloading previews.
@@ -208,7 +208,9 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 				_ = resVid.Body.Close()
 				if resVid.StatusCode == http.StatusOK && readErr == nil && len(vidRaw) > 0 {
 					// Send video preview
-					_, _ = client.SendVideo(ctx, m.From, vidRaw, false, replyText, m.ID)
+					if _, err := client.SendVideo(ctx, m.From, vidRaw, false, replyText, m.ID); err != nil {
+						m.Failed("Cuplikan anime gagal dikirim", err)
+					}
 					videoSent = true
 				}
 			}
@@ -234,7 +236,9 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 					_ = resImg.Body.Close()
 					if resImg.StatusCode == http.StatusOK && readErr == nil && len(imgRaw) > 0 {
 						// Send Image preview
-						_, _ = client.SendImage(ctx, m.From, imgRaw, replyText, m.ID)
+						if _, err := client.SendImage(ctx, m.From, imgRaw, replyText, m.ID); err != nil {
+							m.Failed("Gambar anime gagal dikirim", err)
+						}
 						imageSent = true
 					}
 				}

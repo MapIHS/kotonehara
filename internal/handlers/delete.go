@@ -27,7 +27,7 @@ func init() {
 
 			ctxInfo := m.ContextInfo
 			if ctxInfo == nil || ctxInfo.GetStanzaID() == "" {
-				_, _ = m.Reply(ctx, "Balas pesan yang mau dihapus, yaa.")
+				m.Fail(ctx, "Balas pesan yang mau dihapus, yaa.", nil)
 				return
 			}
 
@@ -37,7 +37,7 @@ func init() {
 				var err error
 				quotedSender, err = types.ParseJID(participant)
 				if err != nil || quotedSender.IsEmpty() {
-					_, _ = m.Reply(ctx, "Identitas pengirim pesan tidak valid.")
+					m.Fail(ctx, "Identitas pengirim pesan tidak valid.", err)
 					return
 				}
 			}
@@ -47,7 +47,7 @@ func init() {
 				isBotMessage, err = client.SameUser(ctx, quotedSender, client.BotIdentity())
 				if err != nil {
 					log.Printf("resolve quoted sender: %v", err)
-					_, _ = m.Reply(ctx, "Gagal memverifikasi pengirim pesan.")
+					m.Fail(ctx, "Gagal memverifikasi pengirim pesan.", err)
 					return
 				}
 			}
@@ -75,17 +75,17 @@ func init() {
 
 			isAuthorized := m.IsOwner || (m.IsGroup && isGroupAdmin)
 			if !isAuthorized {
-				_, _ = m.Reply(ctx, "Perintah ini untuk owner atau admin grup, yaa.")
+				m.Fail(ctx, "Perintah ini untuk owner atau admin grup, yaa.", nil)
 				return
 			}
 
 			if !isBotMessage {
 				if !m.IsGroup {
-					_, _ = m.Reply(ctx, "Hanya bisa menghapus pesan bot di chat pribadi.")
+					m.Fail(ctx, "Hanya bisa menghapus pesan bot di chat pribadi.", nil)
 					return
 				}
 				if !isBotAdmin {
-					_, _ = m.Reply(ctx, "Tolong jadikan bot sebagai admin dulu agar bisa menghapus pesan orang lain, yaa.")
+					m.Fail(ctx, "Tolong jadikan bot sebagai admin dulu agar bisa menghapus pesan orang lain, yaa.", nil)
 					return
 				}
 			}
@@ -94,7 +94,7 @@ func init() {
 
 			_, err := client.DeleteMessage(ctx, m.From, quotedSender, ctxInfo.GetStanzaID())
 			if err != nil {
-				_, _ = m.Reply(ctx, "Gagal menghapus pesan.")
+				m.Fail(ctx, "Gagal menghapus pesan.", err)
 			}
 		},
 	})

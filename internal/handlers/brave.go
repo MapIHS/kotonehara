@@ -24,7 +24,7 @@ func init() {
 		ShowWait:    true,
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			if cfg.BASEApiURL == "" {
-				m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 
@@ -34,12 +34,12 @@ func init() {
 			apiClient := api.Shared(cfg.BASEApiURL, 30*time.Second)
 			res, err := apiClient.SearchBrave(opCtx, m.Query)
 			if err != nil {
-				m.Reply(ctx, "Gagal menghubungi Brave Search API: "+err.Error())
+				m.FailDetail(ctx, "Gagal menghubungi Brave Search API", err)
 				return
 			}
 
 			if len(res.Results) == 0 {
-				m.Reply(ctx, "Tidak menemukan hasil untuk kata kunci tersebut.")
+				m.Fail(ctx, "Tidak menemukan hasil untuk kata kunci tersebut.", nil)
 				return
 			}
 

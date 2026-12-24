@@ -36,13 +36,13 @@ func init() {
 
 			deleteMedia, ok := parseDeleteMediaOption(m.Query)
 			if !ok {
-				_, _ = m.Reply(ctx, "Format: clearchat [media]")
+				m.Fail(ctx, "Format: clearchat [media]", nil)
 				return
 			}
 
 			_, _ = m.Reply(ctx, "Sedang membersihkan chat ini, yaa.")
 			if err := client.DeleteChat(ctx, m.From, deleteMedia); err != nil {
-				_, _ = m.Reply(ctx, "Gagal membersihkan chat: "+err.Error())
+				m.FailDetail(ctx, "Gagal membersihkan chat", err)
 			}
 		},
 	})

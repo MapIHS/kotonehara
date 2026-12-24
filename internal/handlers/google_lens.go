@@ -54,23 +54,23 @@ func formatGoogleLensResult(result *api.GoogleLensResult, mode string) string {
 
 func handleGoogleLens(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config, mode string) {
 	if strings.TrimSpace(cfg.BASEApiURL) == "" {
-		m.Reply(ctx, "Google Lens belum dikonfigurasi (BASEAPI_URL Hararest kosong).")
+		m.Fail(ctx, "Google Lens belum dikonfigurasi (BASEAPI_URL Hararest kosong).", nil)
 		return
 	}
 	if m.Media == nil || m.IsVideo || m.IsQuotedVideo || m.IsGif || m.IsQuotedGif || (!m.IsImage && !m.IsQuotedImage) {
-		m.Reply(ctx, "Kirim atau balas gambar (JPEG, PNG, atau WebP) dengan perintah ini untuk mencari sumbernya.")
+		m.Fail(ctx, "Kirim atau balas gambar (JPEG, PNG, atau WebP) dengan perintah ini untuk mencari sumbernya.", nil)
 		return
 	}
 	opCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	raw, err := client.DownloadMedia(opCtx, m)
 	if err != nil || len(raw) == 0 {
-		m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
+		failMedia(ctx, m, err, "Gambarnya belum bisa diunduh.")
 		return
 	}
 	result, err := api.Shared(cfg.BASEApiURL, 20*time.Second).GoogleLens(opCtx, mode, raw)
 	if err != nil {
-		m.Reply(ctx, "Pencarian Google Lens gagal: "+err.Error())
+		m.FailDetail(ctx, "Pencarian Google Lens gagal", err)
 		return
 	}
 	m.Reply(ctx, formatGoogleLensResult(result, mode))

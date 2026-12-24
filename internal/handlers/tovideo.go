@@ -130,22 +130,22 @@ func init() {
 			defer cancel()
 			data, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(data) == 0 {
-				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
+				failMedia(ctx, m, err, "Media belum bisa diambil, yaa.")
 				return
 			}
 
 			audio, err := downloadVideoStickerAudio(opCtx, client, m)
 			if err != nil {
-				m.Reply(ctx, "Audio stikernya belum bisa diambil, yaa.")
+				m.Fail(ctx, "Audio stikernya belum bisa diambil, yaa.", err)
 				return
 			}
 			vidData, isGif, err := convertToVideo(opCtx, data, audio)
 			if err != nil {
-				m.Reply(ctx, mediaErrorText(err, "Video belum bisa diproses, yaa."))
+				failMedia(ctx, m, err, "Video belum bisa diproses, yaa.")
 				return
 			}
 			if _, err := client.SendVideo(opCtx, m.From, vidData, isGif, getCaption(m), m.ID); err != nil {
-				m.Reply(ctx, "Videonya belum bisa dikirim, yaa.")
+				m.Fail(ctx, "Videonya belum bisa dikirim, yaa.", err)
 				return
 			}
 		},

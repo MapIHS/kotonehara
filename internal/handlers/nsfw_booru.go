@@ -63,7 +63,7 @@ func handleBooru(ctx context.Context, client *clients.Client, m *message.Message
 	tags := strings.Join(strings.Fields(m.Query), " ")
 	mediaURL, caption, err := fetcher(ctx, cfg, tags, 10)
 	if err != nil {
-		_, _ = m.Reply(ctx, "❌ "+err.Error())
+		m.FailText(ctx, "Gambar booru gagal dicari", "❌ "+err.Error(), err)
 		return
 	}
 
@@ -72,12 +72,12 @@ func handleBooru(ctx context.Context, client *clients.Client, m *message.Message
 
 	buff, err := client.FetchBytes(mediaURL)
 	if err != nil {
-		_, _ = m.Reply(ctx, "❌ Gagal mengunduh media: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengunduh media", err)
 		return
 	}
 
 	if err := sendBooruMedia(opCtx, client, m, mediaURL, buff, caption); err != nil {
-		_, _ = m.Reply(ctx, "❌ Gagal mengirim media: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengirim media", err)
 	}
 }
 

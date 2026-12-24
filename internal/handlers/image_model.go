@@ -154,13 +154,13 @@ func (s *imageModelService) run(ctx context.Context, m *message.Message) {
 	models, err := s.models(ctx)
 	if err != nil {
 		log.Printf("model: list: %v", err)
-		m.Reply(ctx, imageListDown)
+		m.Fail(ctx, imageListDown, err)
 		return
 	}
 	saved, err := s.chosen(ctx, m)
 	if err != nil {
 		log.Printf("model: read: %v", err)
-		m.Reply(ctx, "Pilihan modelmu tidak bisa dibaca. Coba lagi nanti, yaa.")
+		m.Fail(ctx, "Pilihan modelmu tidak bisa dibaca. Coba lagi nanti, yaa.", err)
 		return
 	}
 	list := s.listText(models, currentImageModel(models, saved).Name)
@@ -175,12 +175,12 @@ func (s *imageModelService) run(ctx context.Context, m *message.Message) {
 		model, ok = models[number-1], true
 	}
 	if !ok {
-		m.Reply(ctx, fmt.Sprintf("Model %.30q tidak ada, yaa.\n\n%s", query, list))
+		m.FailText(ctx, "Model gambar tidak ada", fmt.Sprintf("Model %.30q tidak ada, yaa.\n\n%s", query, list), nil)
 		return
 	}
 	if err := s.choose(ctx, m, model.Name); err != nil {
 		log.Printf("model: save: %v", err)
-		m.Reply(ctx, "Pilihan modelnya gagal disimpan. Coba lagi nanti, yaa.")
+		m.Fail(ctx, "Pilihan modelnya gagal disimpan. Coba lagi nanti, yaa.", err)
 		return
 	}
 	m.Reply(ctx, fmt.Sprintf("Model gambarmu sekarang *%s* – %s. Pakai %simg seperti biasa, yaa.", model.Name, model.Description, s.prefix))
@@ -204,7 +204,7 @@ func (s *imageModelService) listText(models []comfyui.Model, current string) str
 func imageModelCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 	_, catalog, ok := imageBackend(cfg)
 	if !ok || cfg.ComfyUIModelsURL == "" {
-		m.Reply(ctx, "Pilihan model gambar belum dikonfigurasi.")
+		m.Fail(ctx, "Pilihan model gambar belum dikonfigurasi.", nil)
 		return
 	}
 	service := &imageModelService{

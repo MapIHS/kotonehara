@@ -23,12 +23,12 @@ func init() {
 		ShowWait:    true,
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			if cfg.BASEApiURL == "" {
-				m.Reply(ctx, "Fitur OCR belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur OCR belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 
 			if m.Media == nil || m.IsVideo || m.IsQuotedVideo || m.IsGif || m.IsQuotedGif {
-				m.Reply(ctx, "Kirim atau balas gambar (bukan video/dokumen) dengan perintah ini untuk mengekstrak teksnya.")
+				m.Fail(ctx, "Kirim atau balas gambar (bukan video/dokumen) dengan perintah ini untuk mengekstrak teksnya.", nil)
 				return
 			}
 
@@ -37,20 +37,20 @@ func init() {
 
 			raw, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(raw) == 0 {
-				m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
+				failMedia(ctx, m, err, "Gambarnya belum bisa diunduh.")
 				return
 			}
 
 			apiClient := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			text, err := apiClient.ExtractOCR(opCtx, raw)
 			if err != nil {
-				m.Reply(ctx, "Gagal menghubungi OCR API: "+err.Error())
+				m.FailDetail(ctx, "Gagal menghubungi OCR API", err)
 				return
 			}
 
 			text = strings.TrimSpace(text)
 			if text == "" {
-				m.Reply(ctx, "Tidak ada teks yang terdeteksi di gambar tersebut.")
+				m.Fail(ctx, "Tidak ada teks yang terdeteksi di gambar tersebut.", nil)
 				return
 			}
 

@@ -54,7 +54,7 @@ func init() {
 func sfwAnime(tag string) func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	return func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 		if cfg.BASEApiURL == "" {
-			m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+			m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 			return
 		}
 
@@ -62,20 +62,20 @@ func sfwAnime(tag string) func(ctx context.Context, client *clients.Client, m *m
 
 		img, err := ap.WaifuIm(ctx, tag, false)
 		if err != nil {
-			m.Reply(ctx, "❌ Gagal mengambil gambar: "+err.Error())
+			m.FailDetail(ctx, "❌ Gagal mengambil gambar", err)
 			return
 		}
 
 		buff, err := client.FetchBytes(img.URL)
 		if err != nil {
-			m.Reply(ctx, "❌ Gagal mengunduh gambar: "+err.Error())
+			m.FailDetail(ctx, "❌ Gagal mengunduh gambar", err)
 			return
 		}
 
 		caption := fmt.Sprintf("🎨 %s\nSource: %s", tag, img.Source)
 		_, err = client.SendImage(ctx, m.From, buff, caption, m.ID)
 		if err != nil {
-			m.Reply(ctx, "❌ Gagal mengirim gambar: "+err.Error())
+			m.FailDetail(ctx, "❌ Gagal mengirim gambar", err)
 		}
 	}
 }

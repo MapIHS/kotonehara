@@ -24,7 +24,7 @@ func init() {
 			// Send the embedded QRIS image
 			_, err := client.SendImage(ctx, m.From, static.QRISImage, caption, m.ID)
 			if err != nil {
-				m.Reply(ctx, "Maaf, terjadi kesalahan saat mengirim QRIS donasi.")
+				m.Fail(ctx, "Maaf, terjadi kesalahan saat mengirim QRIS donasi.", err)
 			}
 		},
 	})

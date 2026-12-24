@@ -38,13 +38,13 @@ func init() {
 
 func nhentaiGallery(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if cfg.BASEApiURL == "" {
-		m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+		m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 		return
 	}
 
 	args := strings.Fields(m.Query)
 	if len(args) == 0 {
-		m.Reply(ctx, "Harap masukkan kode gallery (contoh: .nh 672279)")
+		m.Fail(ctx, "Harap masukkan kode gallery (contoh: .nh 672279)", nil)
 		return
 	}
 	code := args[0]
@@ -52,11 +52,11 @@ func nhentaiGallery(ctx context.Context, client *clients.Client, m *message.Mess
 	ap := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	gallery, err := ap.NhentaiGallery(ctx, code)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengambil gallery: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengambil gallery", err)
 		return
 	}
 	if gallery == nil || gallery.ID == 0 {
-		m.Reply(ctx, "❌ Gallery tidak ditemukan atau API mengembalikan respon kosong.")
+		m.Fail(ctx, "❌ Gallery tidak ditemukan atau API mengembalikan respon kosong.", nil)
 		return
 	}
 
@@ -80,31 +80,31 @@ func nhentaiGallery(ctx context.Context, client *clients.Client, m *message.Mess
 
 	buff, err := client.FetchBytes(coverURL)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengunduh cover: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengunduh cover", err)
 		return
 	}
 
 	_, err = client.SendImage(ctx, m.From, buff, caption, m.ID)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal mengirim gambar: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal mengirim gambar", err)
 	}
 }
 
 func nhentaiSearch(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if cfg.BASEApiURL == "" {
-		m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+		m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 		return
 	}
 
 	ap := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	results, err := ap.NhentaiSearch(ctx, m.Query)
 	if err != nil {
-		m.Reply(ctx, "❌ Gagal melakukan pencarian: "+err.Error())
+		m.FailDetail(ctx, "❌ Gagal melakukan pencarian", err)
 		return
 	}
 
 	if len(results) == 0 {
-		m.Reply(ctx, "❌ Tidak ada hasil yang ditemukan.")
+		m.Fail(ctx, "❌ Tidak ada hasil yang ditemukan.", nil)
 		return
 	}
 

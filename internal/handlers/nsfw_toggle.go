@@ -22,7 +22,7 @@ func init() {
 			jid := m.From.ToNonAD().String()
 			newStatus, err := store.ToggleNSFW(jid)
 			if err != nil {
-				_, _ = m.Reply(ctx, "❌ Gagal mengubah pengaturan NSFW: "+err.Error())
+				m.FailDetail(ctx, "❌ Gagal mengubah pengaturan NSFW", err)
 				return
 			}
 

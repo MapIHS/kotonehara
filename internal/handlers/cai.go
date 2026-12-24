@@ -101,7 +101,7 @@ func HandleCAI(ctx context.Context, _ *clients.Client, m *message.Message, cfg c
 func caiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 	h := caiHandlerFor(cfg)
 	if h == nil {
-		_, _ = m.Reply(ctx, "Fitur c.ai belum siap.")
+		m.Fail(ctx, "Fitur c.ai belum siap.", nil)
 		return
 	}
 	h.command(ctx, m)
@@ -207,11 +207,11 @@ func (h *caiHandler) search(ctx context.Context, m *message.Message, query strin
 	characters, err := h.api.CAISearch(ctx, query, caiSearchLimit)
 	if err != nil {
 		log.Printf("cai search: %v", err)
-		_, _ = m.Reply(ctx, "Pencarian karakter gagal. Coba lagi nanti.")
+		m.Fail(ctx, "Pencarian karakter gagal. Coba lagi nanti.", err)
 		return
 	}
 	if len(characters) == 0 {
-		_, _ = m.Reply(ctx, "Karakter tidak ditemukan. Coba kata kunci lain.")
+		m.Fail(ctx, "Karakter tidak ditemukan. Coba kata kunci lain.", nil)
 		return
 	}
 	var b strings.Builder
@@ -257,17 +257,17 @@ func caiCount(n int64) string {
 
 func (h *caiHandler) stop(ctx context.Context, m *message.Message) {
 	if m.IsGroup {
-		_, _ = m.Reply(ctx, caiTextGroupStop)
+		m.Fail(ctx, caiTextGroupStop, nil)
 		return
 	}
 	cleared, err := h.store.ClearActive(ctx, caiOwner(m))
 	if err != nil {
 		log.Printf("cai stop: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return
 	}
 	if !cleared {
-		_, _ = m.Reply(ctx, caiTextNoMode)
+		m.Fail(ctx, caiTextNoMode, err)
 		return
 	}
 	_, _ = m.Reply(ctx, "Mode karakter dimatikan. Ketik "+h.prefix+"cai untuk mencari karakter lagi.")
@@ -281,7 +281,7 @@ func (h *caiHandler) reset(ctx context.Context, m *message.Message) {
 			scope, characterID, ok, err = h.store.LookupMessage(ctx, m.From.String(), quoted)
 		}
 		if err != nil || !ok {
-			_, _ = m.Reply(ctx, "Reply pesan karakter dengan "+h.prefix+"cai reset untuk memulai ulang obrolannya.")
+			m.FailText(ctx, "Reset karakter tanpa membalas pesannya", "Reply pesan karakter dengan "+h.prefix+"cai reset untuk memulai ulang obrolannya.", err)
 			return
 		}
 		h.restart(ctx, m, scope, characterID, "")
@@ -290,7 +290,7 @@ func (h *caiHandler) reset(ctx context.Context, m *message.Message) {
 	owner := caiOwner(m)
 	active, ok, err := h.store.Active(ctx, owner)
 	if err != nil || !ok {
-		_, _ = m.Reply(ctx, caiTextNoMode)
+		m.Fail(ctx, caiTextNoMode, err)
 		return
 	}
 	h.restart(ctx, m, cai.UserScope(owner), active.CharacterID, owner)
@@ -313,7 +313,7 @@ func (h *caiHandler) choose(ctx context.Context, m *message.Message, scope strin
 	chat, ok, err := h.store.Chat(ctx, scope, pick.ID)
 	if err != nil {
 		log.Printf("cai chat: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return
 	}
 	if !ok {
@@ -323,7 +323,7 @@ func (h *caiHandler) choose(ctx context.Context, m *message.Message, scope strin
 	if owner != "" {
 		if err := h.store.SetActive(ctx, owner, cai.Active{CharacterID: pick.ID, CharacterName: chat.CharacterName}); err != nil {
 			log.Printf("cai set active: %v", err)
-			_, _ = m.Reply(ctx, caiTextFailed)
+			m.Fail(ctx, caiTextFailed, err)
 			return
 		}
 	}
@@ -360,7 +360,7 @@ func (h *caiHandler) admit(ctx context.Context, m *message.Message, scope, chara
 	}
 	if recent, err := h.store.RecentCharacters(ctx, scope, caiGroupWindow); err != nil {
 		log.Printf("cai recent characters: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return nil, false
 	} else if caiHasCharacter(recent, characterID) {
 		return func() {}, true
@@ -375,7 +375,7 @@ func (h *caiHandler) admit(ctx context.Context, m *message.Message, scope, chara
 	if err != nil {
 		unlock()
 		log.Printf("cai recent characters: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return nil, false
 	}
 	if caiHasCharacter(recent, characterID) || len(recent) < caiGroupMaxCharacters {
@@ -386,9 +386,9 @@ func (h *caiHandler) admit(ctx context.Context, m *message.Message, scope, chara
 	for i, r := range recent {
 		names[i] = r.CharacterName
 	}
-	_, _ = m.Reply(ctx, fmt.Sprintf("Grup ini sudah punya %d karakter aktif: %s.\n"+
+	m.FailText(ctx, "Karakter aktif di grup sudah penuh", fmt.Sprintf("Grup ini sudah punya %d karakter aktif: %s.\n"+
 		"Reply pesan salah satunya untuk ngobrol. Karakter baru bisa dibuka setelah salah satunya sepi 24 jam.",
-		len(recent), strings.Join(names, ", ")))
+		len(recent), strings.Join(names, ", ")), nil)
 	return nil, false
 }
 
@@ -432,7 +432,7 @@ func (h *caiHandler) startLocked(ctx context.Context, m *message.Message, scope,
 	}
 	if err := h.store.SaveChat(ctx, scope, characterID, cai.Chat{ChatID: started.ChatID, CharacterName: started.CharacterName}); err != nil {
 		log.Printf("cai save chat: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return
 	}
 	if owner != "" {
@@ -483,7 +483,7 @@ func (h *caiHandler) forward(ctx context.Context, m *message.Message, scope, cha
 	chat, ok, err := h.store.Chat(ctx, scope, characterID)
 	if err != nil {
 		log.Printf("cai chat: %v", err)
-		_, _ = m.Reply(ctx, caiTextFailed)
+		m.Fail(ctx, caiTextFailed, err)
 		return
 	}
 	key := h.messageKey(m)
@@ -513,20 +513,21 @@ func (h *caiHandler) forward(ctx context.Context, m *message.Message, scope, cha
 }
 
 // refuse sends a refusal unless the same one went to this user within a minute.
-func (h *caiHandler) refuse(ctx context.Context, m *message.Message, text string) {
-	if h.notices == nil || h.notices.Allow(caiOwner(m)+"|"+text) {
-		_, _ = m.Reply(ctx, text)
+func (h *caiHandler) refuse(ctx context.Context, m *message.Message, text message.Reason) {
+	m.Failed(text, nil)
+	if h.notices == nil || h.notices.Allow(caiOwner(m)+"|"+string(text)) {
+		_, _ = m.Reply(ctx, string(text))
 	}
 }
 
 func (h *caiHandler) replyFailure(ctx context.Context, m *message.Message, err error) {
 	var failure *api.CAIFailure
 	if errors.As(err, &failure) {
-		_, _ = m.Reply(ctx, failure.Error())
+		m.FailText(ctx, "c.ai menolak permintaan", failure.Error(), nil)
 		return
 	}
 	log.Printf("cai request: %v", err)
-	_, _ = m.Reply(ctx, caiTextFailed)
+	m.Fail(ctx, caiTextFailed, err)
 }
 
 // sendCharacter replies as the character. In groups the reply is recorded, so

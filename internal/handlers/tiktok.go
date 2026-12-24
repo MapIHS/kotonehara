@@ -24,7 +24,7 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			args := strings.Fields(m.Query)
 			if len(args) == 0 || !message.IsValidURL(args[0]) {
-				m.Reply(ctx, "Link tidak valid. Pastikan kamu mengirimkan link yang benar.")
+				m.Fail(ctx, "Link tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 				return
 			}
 
@@ -34,7 +34,7 @@ func init() {
 
 			res, err := ap.Tiktok(ctx, args[0])
 			if err != nil {
-				m.Reply(ctx, "Gagal.")
+				m.Fail(ctx, "Gagal.", err)
 				return
 			}
 

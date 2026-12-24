@@ -23,13 +23,21 @@ const MaxPixels = 20_000_000
 const largePixels = 4_000_000
 
 var (
-	ErrTooLarge = fmt.Errorf("resolusi gambar melebihi %d megapiksel", MaxPixels/1_000_000)
-	largeSlot   = make(chan struct{}, 1)
+	ErrTooLarge error = tooLargeError{}
+	largeSlot         = make(chan struct{}, 1)
 )
 
 func tooLarge(width, height int) bool {
 	return width > 0 && height > 0 && int64(width) > MaxPixels/int64(height)
 }
+
+type tooLargeError struct{}
+
+func (tooLargeError) Error() string {
+	return fmt.Sprintf("resolusi gambar melebihi %d megapiksel", MaxPixels/1_000_000)
+}
+
+func (tooLargeError) LogReason() string { return "resolusi terlalu besar" }
 
 // Check reads only the header and reports ErrTooLarge for images over
 // MaxPixels. Unknown formats, such as videos, are left to their own decoder.

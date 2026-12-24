@@ -41,18 +41,18 @@ func handlePlayWS(ctx context.Context, m *message.Message,
 		query = message.FirstURL(m.QuotedText())
 	}
 	if query == "" {
-		_, _ = m.Reply(ctx, "Tulis judul lagu atau link YouTube setelah playws.\nContoh: playws Coldplay Yellow")
+		m.Fail(ctx, "Tulis judul lagu atau link YouTube setelah playws.\nContoh: playws Coldplay Yellow", nil)
 		return
 	}
 	_, _ = m.Reply(ctx, "🎵 Mencari dan menyiapkan player…")
 	session, err := create(ctx, query)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Gagal menyiapkan player: "+err.Error())
+		m.FailDetail(ctx, "Gagal menyiapkan player", err)
 		return
 	}
 	ws, err := url.Parse(session.WSURL)
 	if err != nil || ws.Hostname() == "" {
-		_, _ = m.Reply(ctx, "Alamat player tidak valid.")
+		m.Fail(ctx, "Alamat player tidak valid.", err)
 		return
 	}
 	out, err := clients.BuildRichHTML(session.HTML, ws.Hostname())
@@ -60,7 +60,7 @@ func handlePlayWS(ctx context.Context, m *message.Message,
 		_, err = send(ctx, m.From, out)
 	}
 	if err != nil {
-		_, _ = m.Reply(ctx, "Kartu player gagal dikirim: "+err.Error())
+		m.FailDetail(ctx, "Kartu player gagal dikirim", err)
 		return
 	}
 }
