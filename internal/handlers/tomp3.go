@@ -65,7 +65,7 @@ func init() {
 
 			data, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(data) == 0 {
-				m.Reply(ctx, "Media belum bisa diambil, yaa.")
+				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
 				return
 			}
 			audio, err := convertToMP3(opCtx, data)

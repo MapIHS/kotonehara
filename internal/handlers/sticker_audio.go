@@ -93,7 +93,7 @@ func stickerAudio(ctx context.Context, client *clients.Client, m *message.Messag
 
 	raw, err := client.DownloadMedia(opCtx, m)
 	if err != nil || len(raw) == 0 {
-		_, _ = m.Reply(ctx, "Media belum bisa diambil, yaa.")
+		_, _ = m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
 		return
 	}
 

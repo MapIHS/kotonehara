@@ -37,7 +37,7 @@ func smeme(ctx context.Context, client *clients.Client, m *message.Message, _ co
 
 	raw, err := client.DownloadMedia(ctx, m)
 	if err != nil || len(raw) == 0 {
-		m.Reply(ctx, "Gambarnya belum bisa diambil, yaa.")
+		m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diambil, yaa."))
 		return
 	}
 

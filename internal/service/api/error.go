@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 // HTTPError is a non-2xx answer from Hararest. Message is the API's own
@@ -36,10 +38,7 @@ func apiHTTPStatusError(service string, statusCode int, body []byte) error {
 	}
 
 	if message == "" {
-		message = strings.Join(strings.Fields(string(body)), " ")
-		if len(message) > 180 {
-			message = message[:180]
-		}
+		message = textutil.Truncate(strings.Join(strings.Fields(string(body)), " "), 180, "")
 	}
 
 	return &HTTPError{Service: service, Status: statusCode, Message: message}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/media/sticker"
 	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 )
@@ -39,6 +40,9 @@ func RenderOverlay(opts Options) ([]byte, error) {
 
 // RenderAnimated creates an animated WebP meme (512x512) by compositing the meme text over the animated media.
 func RenderAnimated(ctx context.Context, data []byte, opts Options) ([]byte, error) {
+	if err := imgsafe.Check(data); err != nil {
+		return nil, err
+	}
 	overlay, err := RenderOverlay(opts)
 	if err != nil {
 		return nil, err

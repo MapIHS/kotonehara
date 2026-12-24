@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MapIHS/kotonehara/internal/textutil"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
@@ -83,10 +84,7 @@ func (c *Client) FetchBytesWithHeaders(u string, headers map[string]string) ([]b
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(body))
-		if len(snippet) > 120 {
-			snippet = snippet[:120]
-		}
+		snippet := textutil.Truncate(strings.TrimSpace(string(body)), 120, "")
 		if snippet == "" {
 			return nil, fmt.Errorf("http %d saat download media", resp.StatusCode)
 		}

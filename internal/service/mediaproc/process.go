@@ -4,7 +4,10 @@ package mediaproc
 import (
 	"context"
 	"os/exec"
+	"strconv"
 	"time"
+
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 )
 
 // Two processes are sufficient for a small bot and avoid CPU spikes.
@@ -17,10 +20,26 @@ type Cmd struct {
 }
 
 func CommandContext(ctx context.Context, name string, args ...string) *Cmd {
+	if name == "ffmpeg" {
+		args = limitInputPixels(args)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = 5 * time.Second
 	return &Cmd{Cmd: cmd, ctx: ctx, cancel: cancel}
+}
+
+// limitInputPixels makes FFmpeg refuse frames over the image limit. A GIF of a
+// few bytes can declare a canvas that takes hundreds of megabytes to decode.
+func limitInputPixels(args []string) []string {
+	limited := make([]string, 0, len(args)+4)
+	for _, arg := range args {
+		if arg == "-i" {
+			limited = append(limited, "-max_pixels", strconv.Itoa(imgsafe.MaxPixels))
+		}
+		limited = append(limited, arg)
+	}
+	return limited
 }
 
 func Command(name string, args ...string) *Cmd {

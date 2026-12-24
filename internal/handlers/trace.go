@@ -15,6 +15,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/store"
 	"github.com/MapIHS/kotonehara/internal/message"
 	"github.com/MapIHS/kotonehara/internal/service/api"
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 const maxTracePreviewBytes = 64 * 1024 * 1024
@@ -58,7 +59,7 @@ func init() {
 
 			raw, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(raw) == 0 {
-				m.Reply(ctx, "Gambarnya belum bisa diunduh.")
+				m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
 				return
 			}
 
@@ -165,9 +166,7 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 		desc = strings.ReplaceAll(desc, "<b>", "*")
 		desc = strings.ReplaceAll(desc, "</b>", "*")
 		// Limit description length if too long
-		if len(desc) > 300 {
-			desc = desc[:300] + "..."
-		}
+		desc = textutil.Truncate(desc, 303, "...")
 
 		replyText = fmt.Sprintf(
 			"🎬 *Hasil Pencarian trace.moe*\n"+

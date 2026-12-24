@@ -44,7 +44,7 @@ func handleAvscan(ctx context.Context, client *clients.Client, m *message.Messag
 		raw, err := client.DownloadMedia(dlCtx, m)
 		cancel()
 		if err != nil || len(raw) == 0 {
-			_, _ = m.Reply(ctx, "Gambarnya belum bisa diunduh.")
+			_, _ = m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
 			return
 		}
 		imageBytes = raw

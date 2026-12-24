@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -47,17 +48,21 @@ func toURLCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	if m.IsQuotedViewOnce {
 		data, err = client.DownloadMedia(opCtx, m)
 	} else {
-		data, err = client.WA.Download(opCtx, target.media)
+		data, err = client.Download(opCtx, target.media, s3.MaxFileBytes)
+	}
+	if err == nil && len(data) > s3.MaxFileBytes {
+		err = &clients.MediaTooLargeError{Limit: s3.MaxFileBytes}
 	}
 	if err != nil || len(data) == 0 {
-		m.Reply(ctx, "Media belum bisa diambil, yaa.")
+		m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
 		return
 	}
 
 	filename := toURLFilename(target, data)
 	publicURL, err := s3.New(cfg.BASES3URL, toURLTimeout).Upload(filename, data)
 	if err != nil {
-		m.Reply(ctx, "Gagal upload media: "+err.Error())
+		log.Printf("tourl: upload gagal: %v", err)
+		m.Reply(ctx, "Media belum bisa diunggah, yaa. Coba lagi nanti.")
 		return
 	}
 

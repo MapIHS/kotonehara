@@ -10,6 +10,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/message"
 	"github.com/MapIHS/kotonehara/internal/service/api"
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 func threads(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
@@ -66,11 +67,7 @@ func threadsCaption(item api.ThreadsMediaItem) string {
 	if item.Caption != "" {
 		parts = append(parts, item.Caption)
 	}
-	caption := strings.TrimSpace(strings.Join(parts, "\n\n"))
-	if len(caption) > 900 {
-		caption = caption[:900] + "..."
-	}
-	return caption
+	return textutil.Truncate(strings.TrimSpace(strings.Join(parts, "\n\n")), 903, "...")
 }
 
 func init() {

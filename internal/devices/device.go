@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
@@ -54,7 +55,20 @@ const (
 	// waits for a free slot instead of being silently dropped, while a flood
 	// still cannot grow memory without limit.
 	maxQueuedEvents = 500
+	// maxCommandAge skips commands WhatsApp delivers late, after the bot was
+	// offline: their sender has moved on and a backlog would run all at once.
+	maxCommandAge = 5 * time.Minute
 )
+
+// isChat reports whether people can talk to the bot in jid. Status updates,
+// broadcast lists and channels are one-way: a reply there would be a post.
+func isChat(jid types.JID) bool {
+	return jid.Server != types.BroadcastServer && jid.Server != types.NewsletterServer
+}
+
+func isStale(sent, now time.Time) bool {
+	return !sent.IsZero() && now.Sub(sent) > maxCommandAge
+}
 
 func New(c *sqlstore.Container, cfg config.Config, ctx context.Context) *Devices {
 	if ctx == nil {
@@ -210,12 +224,16 @@ func (d *Devices) registerEventHandler(client *whatsmeow.Client, callClient *meo
 	return func(evt interface{}) {
 		switch v := evt.(type) {
 		case *events.Message:
-			if d.ctx.Err() != nil {
+			if d.ctx.Err() != nil || !isChat(v.Info.Chat) {
 				return
 			}
+			// Late media is still remembered, so a new command can quote it.
 			c.RememberViewOnce(d.ctx, v)
 			c.RememberAudioSticker(v)
 			c.RememberAlbumChild(v)
+			if isStale(v.Info.Timestamp, time.Now()) {
+				return
+			}
 			parse := m.Parse(d.ctx, v)
 
 			d.tryStartCommand(func() {

@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/media/sticker"
 	"github.com/google/uuid"
 	"go.mau.fi/whatsmeow"
@@ -197,10 +198,10 @@ func prepareStickerPack(pack *sticker.StickerPack) error {
 	// Attempt to decode a base image for thumbnail/tray icon fallback
 	var baseImg image.Image
 	if len(pack.CoverThumbnail) > 0 {
-		baseImg, _, _ = image.Decode(bytes.NewReader(pack.CoverThumbnail))
+		baseImg, _ = imgsafe.Decode(pack.CoverThumbnail)
 	}
 	if baseImg == nil && len(pack.Stickers) > 0 && len(pack.Stickers[0].Data) > 0 {
-		baseImg, _, _ = image.Decode(bytes.NewReader(pack.Stickers[0].Data))
+		baseImg, _ = imgsafe.Decode(pack.Stickers[0].Data)
 	}
 
 	if len(pack.CoverThumbnail) == 0 {

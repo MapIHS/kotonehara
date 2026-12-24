@@ -48,7 +48,7 @@ func stickerFromAlbum(ctx context.Context, client *clients.Client, m *message.Me
 
 	deps := albumStickerDeps{
 		download: func(ctx context.Context, media whatsmeow.DownloadableMessage) ([]byte, error) {
-			return client.WA.Download(ctx, media)
+			return client.Download(ctx, media, clients.MaxMediaBytes)
 		},
 		build: func(ctx context.Context, raw []byte, animated bool) ([]byte, error) {
 			return sticker.BuildStickerWithCrop(ctx, raw, m.PushName, false, animated, crop)

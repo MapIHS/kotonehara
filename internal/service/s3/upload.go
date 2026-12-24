@@ -7,12 +7,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-const maxUploadResponseSize = 1 << 20
+const (
+	// MaxFileBytes is the storage service's limit for one file.
+	MaxFileBytes          = 32 << 20
+	maxUploadResponseSize = 1 << 20
+)
 
 var errUploadResponseTooLarge = errors.New("response body melebihi batas")
 
@@ -44,7 +49,7 @@ func (c *Client) Upload(filename string, file []byte) (string, error) {
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("presign request failed: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 	respBody, err := readUploadResponse(resp)
@@ -73,7 +78,7 @@ func (c *Client) Upload(filename string, file []byte) (string, error) {
 	}
 	put, err := http.NewRequest(http.MethodPut, data.UploadURL, bytes.NewReader(file))
 	if err != nil {
-		return "", fmt.Errorf("invalid upload URL: %w", err)
+		return "", fmt.Errorf("invalid upload URL: %w", withoutURL(err))
 	}
 	if put.URL.Host == "" || (put.URL.Scheme != "https" && put.URL.Scheme != "http") {
 		return "", fmt.Errorf("invalid upload URL")
@@ -95,7 +100,7 @@ func (c *Client) Upload(filename string, file []byte) (string, error) {
 	uploadClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	stored, err := uploadClient.Do(put)
 	if err != nil {
-		return "", fmt.Errorf("direct upload failed: %w", err)
+		return "", fmt.Errorf("direct upload failed: %w", withoutURL(err))
 	}
 	defer stored.Body.Close()
 	if stored.StatusCode < 200 || stored.StatusCode >= 300 {
@@ -103,6 +108,16 @@ func (c *Client) Upload(filename string, file []byte) (string, error) {
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(stored.Body, maxUploadResponseSize))
 	return fmt.Sprintf("%s/file/%s", baseURL, data.Key), nil
+}
+
+// withoutURL drops the address from an HTTP error. A presigned URL lets anyone
+// who reads it write the object, so it must not reach logs or chats.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }
 
 func readUploadResponse(resp *http.Response) ([]byte, error) {

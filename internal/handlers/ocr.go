@@ -37,7 +37,7 @@ func init() {
 
 			raw, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(raw) == 0 {
-				m.Reply(ctx, "Gambarnya belum bisa diunduh.")
+				m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
 				return
 			}
 

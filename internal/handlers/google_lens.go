@@ -65,7 +65,7 @@ func handleGoogleLens(ctx context.Context, client *clients.Client, m *message.Me
 	defer cancel()
 	raw, err := client.DownloadMedia(opCtx, m)
 	if err != nil || len(raw) == 0 {
-		m.Reply(ctx, "Gambarnya belum bisa diunduh.")
+		m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diunduh."))
 		return
 	}
 	result, err := api.Shared(cfg.BASEApiURL, 20*time.Second).GoogleLens(opCtx, mode, raw)
