@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/message"
+	"github.com/MapIHS/kotonehara/internal/service/httpclient"
 	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
@@ -80,6 +82,17 @@ func safeFetchHTTPClient(base *http.Client, resolver fetchResolver) *http.Client
 		return nil
 	}
 	return &client
+}
+
+// hararestFetchClient makes safe, a client from safeFetchHTTPClient, send the
+// bot's Hararest key. Slow endpoints may use all of fetchTimeout: the shorter
+// limit of the shared client would report them as broken.
+func hararestFetchClient(safe *http.Client) *http.Client {
+	safe.Timeout = 0
+	if transport, ok := safe.Transport.(*http.Transport); ok {
+		transport.ResponseHeaderTimeout = 0
+	}
+	return httpclient.WithHararestKey(&httpclient.Client{HTTP: safe}).HTTP
 }
 
 func pinnedFetchDialContext(resolver fetchResolver, dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
@@ -182,6 +195,8 @@ func parseFetchURL(raw string) (*url.URL, error) {
 	if u.Host == "" {
 		return nil, fmt.Errorf("host kosong")
 	}
+	// People type spaces in a search. Go escapes them in the path only.
+	u.RawQuery = strings.ReplaceAll(u.RawQuery, " ", "%20")
 	return u, nil
 }
 
@@ -290,6 +305,12 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		return
 	}
 	httpClient := safeFetchHTTPClient(fetchHTTPClient(client), net.DefaultResolver)
+	// The owner can test the Hararest API. With the key anyone else could use
+	// all of it for free, past the bot's quota and chat rules.
+	apiTest := m.IsOwner && httpclient.IsHararest(u)
+	if apiTest {
+		httpClient = hararestFetchClient(httpClient)
+	}
 
 	req, err := newFetchRequest(fetchCtx, u)
 	if err != nil {
@@ -305,7 +326,13 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		m.FailText(ctx, "Gagal mengambil konten", fmt.Sprintf("Gagal mengambil konten (HTTP %d), yaa.", resp.StatusCode), message.HTTPStatus(resp.StatusCode))
+		text := fmt.Sprintf("Gagal mengambil konten (HTTP %d), yaa.", resp.StatusCode)
+		if apiTest && isTextLike(resp.Header.Get("Content-Type")) {
+			if _, body, err := readFetchBody(resp); err == nil && len(body) > 0 {
+				text += "\n\n" + textFetchReply(body)
+			}
+		}
+		m.FailText(ctx, "Gagal mengambil konten", text, message.HTTPStatus(resp.StatusCode))
 		return
 	}
 	// The body has not been read yet, so refusing here downloads nothing.
@@ -387,10 +414,11 @@ func sendFetchedMedia(ctx context.Context, client *clients.Client, m *message.Me
 func textFetchReply(body []byte) string {
 	txt := string(body)
 
-	var any interface{}
-	if len(body) <= maxPrettyJSONBytes && jsonDepth(body) <= maxPrettyJSONDepth && json.Unmarshal(body, &any) == nil {
-		if pretty, err := json.MarshalIndent(any, "", "  "); err == nil {
-			txt = string(pretty)
+	if len(body) <= maxPrettyJSONBytes && jsonDepth(body) <= maxPrettyJSONDepth {
+		// Decoding first would round long IDs and escape the & in links.
+		var pretty bytes.Buffer
+		if json.Indent(&pretty, bytes.TrimSpace(body), "", "  ") == nil {
+			txt = pretty.String()
 		}
 	}
 	return textutil.Truncate(txt, maxTextReplySize, "\n\n...")

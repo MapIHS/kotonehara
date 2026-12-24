@@ -3,6 +3,7 @@ package httpclient
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -138,5 +139,30 @@ func TestHeadersNeedEveryValue(t *testing.T) {
 	WithHeaders(client, "https://api.example.com", map[string]string{"Modal-Key": "id", "Modal-Secret": " "})
 	if client.HTTP.Transport != before {
 		t.Fatal("transport wrapped although one header value is missing")
+	}
+}
+
+func TestIsHararest(t *testing.T) {
+	t.Setenv("BASEAPI_URL", " https://api.example.com/ ")
+	for raw, want := range map[string]bool{
+		"https://api.example.com/api/x":             true,
+		"https://API.example.com:443/api/x":         true,
+		"http://api.example.com/api/x":              false,
+		"https://api.example.com:8443/api/x":        false,
+		"https://api.example.com.evil.test/api/x":   false,
+		"https://evil.test/https://api.example.com": false,
+		"https://api.example.com@evil.test/api/x":   false,
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := IsHararest(u); got != want {
+			t.Errorf("IsHararest(%s) = %t, want %t", raw, got, want)
+		}
+	}
+	t.Setenv("BASEAPI_URL", "")
+	if IsHararest(&url.URL{Path: "/api/x"}) {
+		t.Error("nothing is on Hararest when no address is configured")
 	}
 }
