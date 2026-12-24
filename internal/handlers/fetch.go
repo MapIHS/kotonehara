@@ -105,8 +105,8 @@ func pinnedFetchDialContext(resolver fetchResolver, dial func(context.Context, s
 	}
 }
 
-func newFetchRequest(ctx context.Context, method string, u *url.URL) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
+func newFetchRequest(ctx context.Context, u *url.URL) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -291,18 +291,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	}
 	httpClient := safeFetchHTTPClient(fetchHTTPClient(client), net.DefaultResolver)
 
-	if req, err := newFetchRequest(fetchCtx, http.MethodHead, u); err == nil {
-		if resp, err := httpClient.Do(req); err == nil && resp != nil {
-			if resp.StatusCode < http.StatusBadRequest && tooLarge(resp.Header.Get("Content-Length")) {
-				_ = resp.Body.Close()
-				m.Fail(ctx, "Ukuran konten terlalu besar, yaa.", nil)
-				return
-			}
-			_ = resp.Body.Close()
-		}
-	}
-
-	req, err := newFetchRequest(fetchCtx, http.MethodGet, u)
+	req, err := newFetchRequest(fetchCtx, u)
 	if err != nil {
 		m.Fail(ctx, "URL tidak valid, yaa.", err)
 		return
@@ -319,6 +308,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		m.FailText(ctx, "Gagal mengambil konten", fmt.Sprintf("Gagal mengambil konten (HTTP %d), yaa.", resp.StatusCode), message.HTTPStatus(resp.StatusCode))
 		return
 	}
+	// The body has not been read yet, so refusing here downloads nothing.
 	if tooLarge(resp.Header.Get("Content-Length")) {
 		m.Fail(ctx, "Ukuran konten terlalu besar, yaa.", nil)
 		return

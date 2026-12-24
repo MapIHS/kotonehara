@@ -3,12 +3,18 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
@@ -139,5 +145,92 @@ func TestFetchSendsHugeImageAsDocument(t *testing.T) {
 				t.Fatalf("replies = %q", *replies)
 			}
 		})
+	}
+}
+
+// fetchFrom runs .fetch on url with every connection made by dial.
+func fetchFrom(t *testing.T, url string, dial func(context.Context, string, string) (net.Conn, error)) (*message.Message, []string) {
+	t.Helper()
+	var replies []string
+	m := handlerMessage(url, &replies)
+	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true}
+	fetchCmd(context.Background(), &clients.Client{HTTP: &http.Client{Transport: transport}}, m, config.Config{})
+	return m, replies
+}
+
+// fetchServer returns a dial function that reaches a local server running
+// handler, whatever address is asked for: .fetch refuses local addresses.
+func fetchServer(t *testing.T, handler http.HandlerFunc) func(context.Context, string, string) (net.Conn, error) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+}
+
+// Connecting to a dead site takes seconds, so trying twice doubles the wait.
+func TestFetchGivesUpAfterOneFailedConnection(t *testing.T) {
+	dials := 0
+	m, replies := fetchFrom(t, "https://203.0.113.1/a.png", func(context.Context, string, string) (net.Conn, error) {
+		dials++
+		return nil, &net.OpError{Op: "dial", Err: errors.New("host unreachable")}
+	})
+	if dials != 1 {
+		t.Errorf("connected %d times, want 1", dials)
+	}
+	if want := "Gagal mengambil konten, yaa."; len(replies) != 1 || replies[0] != want {
+		t.Errorf("replies = %q, want %q", replies, want)
+	}
+	if got, want := m.Failure(), "Gagal mengambil konten, yaa (jaringan)"; got != want {
+		t.Errorf("Failure() = %q, want %q", got, want)
+	}
+}
+
+func TestFetchSendsOneRequest(t *testing.T) {
+	methods := make(chan string, 4)
+	m, replies := fetchFrom(t, "http://203.0.113.1/data", fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		methods <- r.Method
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"a":1}`)
+	}))
+	if n, first := len(methods), <-methods; n != 1 || first != http.MethodGet {
+		t.Errorf("%d requests, the first a %s; want one GET", n, first)
+	}
+	if want := "{\n  \"a\": 1\n}"; len(replies) != 1 || replies[0] != want {
+		t.Errorf("replies = %q, want %q", replies, want)
+	}
+	if got := m.Failure(); got != "" {
+		t.Errorf("Failure() = %q, want none", got)
+	}
+}
+
+func TestFetchRefusesLargeContentWithoutDownloadingIt(t *testing.T) {
+	var sent atomic.Int64
+	done := make(chan struct{}, 2)
+	_, replies := fetchFrom(t, "http://203.0.113.1/big.bin", fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		defer func() { done <- struct{}{} }()
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", strconv.FormatInt(maxFetchBytes+1, 10))
+		chunk := make([]byte, 1<<20)
+		for r.Method == http.MethodGet && sent.Load() < maxFetchBytes {
+			n, err := w.Write(chunk)
+			sent.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}))
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server is still sending")
+	}
+	if want := "Ukuran konten terlalu besar, yaa."; len(replies) != 1 || replies[0] != want {
+		t.Errorf("replies = %q, want %q", replies, want)
+	}
+	// What the system buffers before the connection closes does not count.
+	if got := sent.Load(); got > maxFetchBytes/4 {
+		t.Errorf("the server sent %d MB of a file that is refused", got>>20)
 	}
 }
