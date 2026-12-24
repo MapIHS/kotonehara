@@ -7,20 +7,27 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/commands"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/message"
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 const (
 	ownerExecTimeout      = 60 * time.Second
 	ownerExecMaxReplySize = 65536
 	ownerExecSessionTTL   = 6 * time.Hour
+	// ownerExecTailSize fits the working directory printed last.
+	ownerExecTailSize = 8192
+	// ownerExecWaitDelay is how long output is still read after the shell ends.
+	ownerExecWaitDelay = 2 * time.Second
 )
 
 type ownerExecSession struct {
@@ -82,7 +89,51 @@ func runOwnerExecCommand(ctx context.Context, cwd, query, pwdMarker string) ([]b
 	script := fmt.Sprintf("trap '__kotonehara_status=$?; printf \"\\n%s%%s\\n\" \"$PWD\"; exit $__kotonehara_status' EXIT\n%s", pwdMarker, query)
 	cmd := exec.CommandContext(ctx, "bash", "-c", script)
 	cmd.Dir = cwd
-	return cmd.CombinedOutput()
+	// The shell leads its own process group, so a timeout also ends what it
+	// started. A child left in the background only delays the reply briefly.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = ownerExecWaitDelay
+	var out ownerExecOutput
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	return out.Bytes(), err
+}
+
+// ownerExecOutput keeps the start and the end of the output, which is all a
+// reply can use, so a noisy command cannot fill the memory.
+type ownerExecOutput struct {
+	head, tail []byte
+	dropped    bool
+}
+
+func (o *ownerExecOutput) Write(p []byte) (int, error) {
+	n := len(p)
+	room := min(ownerExecMaxReplySize-len(o.head), n)
+	o.head = append(o.head, p[:room]...)
+	o.tail = append(o.tail, p[room:]...)
+	if len(o.tail) > 2*ownerExecTailSize {
+		o.trim()
+	}
+	return n, nil
+}
+
+func (o *ownerExecOutput) trim() {
+	if extra := len(o.tail) - ownerExecTailSize; extra > 0 {
+		o.tail = append([]byte(nil), o.tail[extra:]...)
+		o.dropped = true
+	}
+}
+
+func (o *ownerExecOutput) Bytes() []byte {
+	o.trim()
+	if !o.dropped {
+		return append(o.head, o.tail...)
+	}
+	return slices.Concat(o.head, []byte("\n...\n"), o.tail)
 }
 
 func ownerExecBaseDir(m *message.Message) string {
@@ -251,13 +302,7 @@ func ownerExecReply(output, cwd, token string) string {
 	if limit < 0 {
 		return footer
 	}
-	if len(output) > limit {
-		if limit <= 5 {
-			return footer
-		}
-		output = output[:limit-5] + "\n\n..."
-	}
-	return output + footer
+	return textutil.Truncate(output, limit, "\n\n...") + footer
 }
 
 func lookupOwnerExecSession(key string) (string, bool) {

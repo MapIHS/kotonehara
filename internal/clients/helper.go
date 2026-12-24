@@ -4,21 +4,19 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 	"image"
-	_ "image/gif"
 	"image/jpeg"
-	_ "image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
+	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
 )
 
 func (c *Client) ConvertToJPEG(src []byte) ([]byte, error) {
-	img, _, err := image.Decode(bytes.NewReader(src))
+	img, err := imgsafe.Decode(src)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +68,7 @@ func (c *Client) convertGifToMP4(ctx context.Context, src []byte, maxBytes int64
 }
 
 func (c *Client) MakeJPEGThumb(src []byte, maxW, maxH int) ([]byte, error) {
-	img, _, err := image.Decode(bytes.NewReader(src))
+	img, err := imgsafe.Decode(src)
 	if err != nil {
 		return nil, err
 	}

@@ -11,19 +11,14 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 	webpenc "github.com/chai2010/webp"
 	xdraw "golang.org/x/image/draw"
-
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
-
-	_ "golang.org/x/image/webp"
 )
 
 func toWebP512(b []byte, crop Crop) ([]byte, error) {
-	img, _, err := image.Decode(bytes.NewReader(b))
+	img, err := imgsafe.Decode(b)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +101,9 @@ func videoToWebP(ctx context.Context, data, exif []byte, animatedWebP bool, crop
 	}
 
 	if animatedWebP {
+		if err := imgsafe.Check(data); err != nil {
+			return nil, err
+		}
 		gifFile := filepath.Join(dir, "frames.gif")
 		if err := exec.CommandContext(ctx, "magick", inFile, "-coalesce", gifFile).Run(); err != nil {
 			if ctx.Err() != nil {

@@ -49,7 +49,7 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 		if source != nil {
 			raw, err = client.DownloadMedia(opCtx, source)
 		} else {
-			raw, err = client.WA.Download(opCtx, media)
+			raw, err = client.Download(opCtx, media, clients.MaxAlbumMediaBytes)
 		}
 		if err != nil {
 			return err

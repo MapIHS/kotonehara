@@ -196,7 +196,7 @@ func openCallAudioSourceForMessage(ctx context.Context, client *clients.Client, 
 	opCtx, cancel := context.WithTimeout(ctx, callAudioDownloadTimeout)
 	defer cancel()
 
-	data, err := client.WA.Download(opCtx, media.media)
+	data, err := client.Download(opCtx, media.media, clients.MaxMediaBytes)
 	if err != nil {
 		return nil, func() {}, false, err
 	}

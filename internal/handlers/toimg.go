@@ -3,7 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
@@ -13,6 +12,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/commands"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/message"
 	_ "golang.org/x/image/webp"
 )
@@ -28,7 +28,11 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			data, err := client.DownloadMedia(ctx, m)
 			if err != nil || len(data) == 0 {
-				m.Reply(ctx, "Media belum bisa diambil, yaa.")
+				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
+				return
+			}
+			if err := imgsafe.Check(data); err != nil {
+				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diproses, yaa."))
 				return
 			}
 			mime := http.DetectContentType(data)
@@ -38,7 +42,7 @@ func init() {
 				}
 				return
 			}
-			img, _, err := image.Decode(bytes.NewReader(data))
+			img, err := imgsafe.Decode(data)
 			if err != nil {
 				m.Reply(ctx, "Media belum bisa diproses, yaa.")
 				return

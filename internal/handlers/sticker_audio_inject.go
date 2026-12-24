@@ -52,12 +52,12 @@ func injectStickerAudio(ctx context.Context, client *clients.Client, m *message.
 
 	opCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	data, err := client.WA.Download(opCtx, target)
+	data, err := client.Download(opCtx, target, clients.MaxMediaBytes)
 	if err != nil || len(data) == 0 {
 		_, _ = m.Reply(ctx, "Stikernya belum bisa diambil, yaa.")
 		return
 	}
-	audio, err := client.WA.Download(opCtx, source)
+	audio, err := client.Download(opCtx, source, maxStickerAudioSourceBytes)
 	if err != nil || len(audio) == 0 || len(audio) > maxStickerAudioSourceBytes {
 		_, _ = m.Reply(ctx, "File audionya belum bisa diambil, yaa.")
 		return

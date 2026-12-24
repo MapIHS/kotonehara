@@ -11,6 +11,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/commands"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/media/sticker"
 	"github.com/MapIHS/kotonehara/internal/message"
 	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
@@ -18,6 +19,9 @@ import (
 )
 
 func convertToVideo(ctx context.Context, data, stickerAudio []byte) ([]byte, bool, error) {
+	if err := imgsafe.Check(data); err != nil {
+		return nil, false, err
+	}
 	dir, err := os.MkdirTemp("", "tovideo")
 	if err != nil {
 		return nil, false, err
@@ -103,7 +107,7 @@ func downloadVideoStickerAudio(ctx context.Context, client *clients.Client, m *m
 	if audio.GetFileLength() > maxStickerAudioSourceBytes {
 		return nil, fmt.Errorf("audio stiker terlalu besar")
 	}
-	data, err := client.WA.Download(ctx, audio)
+	data, err := client.Download(ctx, audio, maxStickerAudioSourceBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +130,7 @@ func init() {
 			defer cancel()
 			data, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(data) == 0 {
-				m.Reply(ctx, "Media belum bisa diambil, yaa.")
+				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
 				return
 			}
 
@@ -137,7 +141,7 @@ func init() {
 			}
 			vidData, isGif, err := convertToVideo(opCtx, data, audio)
 			if err != nil {
-				m.Reply(ctx, "Video belum bisa diproses, yaa.")
+				m.Reply(ctx, mediaErrorText(err, "Video belum bisa diproses, yaa."))
 				return
 			}
 			if _, err := client.SendVideo(opCtx, m.From, vidData, isGif, getCaption(m), m.ID); err != nil {

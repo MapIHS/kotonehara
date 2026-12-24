@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,13 +19,19 @@ import (
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/commands"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/message"
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 const (
 	maxFetchBytes    int64 = 100 * 1024 * 1024
 	maxTextReplySize       = 65536
-	fetchTimeout           = 45 * time.Second
+	// Longer JSON would be cut in the reply anyway. Indenting adds two spaces
+	// per level, so deep nesting can turn kilobytes into hundreds of megabytes.
+	maxPrettyJSONBytes = 256 << 10
+	maxPrettyJSONDepth = 32
+	fetchTimeout       = 45 * time.Second
 )
 
 type fetchResolver interface {
@@ -161,10 +168,7 @@ func sanitizeFilename(name string) string {
 	if name == "" {
 		return "file"
 	}
-	if len(name) > 120 {
-		name = name[:120]
-	}
-	return name
+	return textutil.Truncate(name, 120, "")
 }
 
 func parseFetchURL(raw string) (*url.URL, error) {
@@ -320,7 +324,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFetchBytes+1))
+	ct, body, err := readFetchBody(resp)
 	if err != nil || len(body) == 0 {
 		m.Reply(ctx, "Konten kosong atau gagal dibaca, yaa.")
 		return
@@ -330,17 +334,29 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		return
 	}
 
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = http.DetectContentType(body)
-	}
-
 	if !isTextLike(ct) {
 		sendFetchedMedia(ctx, client, m, u, ct, body)
 		return
 	}
 
 	m.Reply(ctx, textFetchReply(body))
+}
+
+// readFetchBody returns the content type and body of resp. Of a text it reads
+// only what a reply can use; other content may end one byte over maxFetchBytes.
+func readFetchBody(resp *http.Response) (string, []byte, error) {
+	reader := bufio.NewReader(resp.Body)
+	ct := resp.Header.Get("Content-Type")
+	if ct == "" {
+		head, _ := reader.Peek(512)
+		ct = http.DetectContentType(head)
+	}
+	limit := maxFetchBytes
+	if isTextLike(ct) {
+		limit = maxPrettyJSONBytes
+	}
+	body, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	return ct, body, err
 }
 
 func tooLarge(contentLength string) bool {
@@ -355,7 +371,7 @@ func sendFetchedMedia(ctx context.Context, client *clients.Client, m *message.Me
 	mediaType := mediaTypeFromContentType(ct)
 
 	switch {
-	case strings.HasPrefix(mediaType, "image/"):
+	case strings.HasPrefix(mediaType, "image/") && imgsafe.Check(body) == nil:
 		if _, err := client.SendImage(ctx, m.From, body, "", m.ID); err != nil {
 			m.Reply(ctx, "Gambar belum bisa dikirim, yaa.")
 		}
@@ -382,17 +398,33 @@ func textFetchReply(body []byte) string {
 	txt := string(body)
 
 	var any interface{}
-	if json.Unmarshal(body, &any) == nil {
+	if len(body) <= maxPrettyJSONBytes && jsonDepth(body) <= maxPrettyJSONDepth && json.Unmarshal(body, &any) == nil {
 		if pretty, err := json.MarshalIndent(any, "", "  "); err == nil {
 			txt = string(pretty)
 		}
 	}
+	return textutil.Truncate(txt, maxTextReplySize, "\n\n...")
+}
 
-	if len(txt) > maxTextReplySize {
-		suffix := "\n\n..."
-		txt = txt[:maxTextReplySize-len(suffix)] + suffix
+// jsonDepth returns the deepest nesting of brackets outside strings.
+func jsonDepth(data []byte) int {
+	depth, deepest := 0, 0
+	inString := false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case inString && c == '\\':
+			i++
+		case c == '"':
+			inString = !inString
+		case inString:
+		case c == '[' || c == '{':
+			depth++
+			deepest = max(deepest, depth)
+		case c == ']' || c == '}':
+			depth--
+		}
 	}
-	return txt
+	return deepest
 }
 
 func init() {

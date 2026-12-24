@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 	"os"
 	"path/filepath"
+
+	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
+	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
 )
 
 // ExtractFirstFrame uses ffmpeg to extract the first frame from a video as PNG.
 func ExtractFirstFrame(ctx context.Context, data []byte) ([]byte, error) {
+	if err := imgsafe.Check(data); err != nil {
+		return nil, err
+	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		return nil, errors.New("ffmpeg belum terpasang")
 	}

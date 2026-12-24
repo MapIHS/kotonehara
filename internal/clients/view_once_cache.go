@@ -3,9 +3,7 @@ package clients
 import (
 	"context"
 	"errors"
-	"io"
 	"log"
-	"os"
 	"sync"
 	"time"
 
@@ -103,30 +101,9 @@ func (c *Client) RememberViewOnce(ctx context.Context, evt *events.Message) {
 		defer c.viewOnce.finishPending(key)
 		dlCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
-		file, err := os.CreateTemp("", "kotonehara-view-once-*")
-		if err != nil {
-			log.Printf("view-once cache skipped: temp file unavailable (%T)", err)
-			return
-		}
-		defer func() {
-			_ = file.Close()
-			_ = os.Remove(file.Name())
-		}()
-		bounded := &viewOnceCacheFile{File: file, max: viewOnceCacheItemLimit + 32}
-		if err := c.WA.DownloadToFile(dlCtx, media, bounded); err != nil {
-			log.Printf("view-once cache download failed: direct_path=%t media_key_bytes=%d error_type=%T", media.GetDirectPath() != "", len(media.GetMediaKey()), err)
-			return
-		}
-		info, err := file.Stat()
-		if err != nil || info.Size() <= 0 || info.Size() > viewOnceCacheItemLimit {
-			return
-		}
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			return
-		}
-		data, err := io.ReadAll(io.LimitReader(file, viewOnceCacheItemLimit+1))
-		if err != nil || len(data) == 0 || len(data) > viewOnceCacheItemLimit {
-			log.Printf("view-once cache read failed: bytes=%d error_type=%T", len(data), err)
+		data, err := c.Download(dlCtx, media, viewOnceCacheItemLimit)
+		if err != nil || len(data) == 0 {
+			log.Printf("view-once cache download failed: direct_path=%t media_key_bytes=%d bytes=%d error_type=%T", media.GetDirectPath() != "", len(media.GetMediaKey()), len(data), err)
 			return
 		}
 		c.viewOnce.put(key, evt.RawMessage, data)
@@ -333,38 +310,4 @@ func (c *Client) SendCachedViewOnceAsNormal(ctx context.Context, to types.JID, c
 		return whatsmeow.SendResponse{}, err
 	}
 	return c.WA.SendMessage(ctx, to, normalViewOnceMedia(source, up, quote))
-}
-
-type viewOnceCacheFile struct {
-	*os.File
-	max int64
-}
-
-func (f *viewOnceCacheFile) Write(p []byte) (int, error) {
-	offset, err := f.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return 0, err
-	}
-	if offset < 0 || offset > f.max || int64(len(p)) > f.max-offset {
-		return 0, errors.New("view-once cache media too large")
-	}
-	return f.File.Write(p)
-}
-
-func (f *viewOnceCacheFile) WriteAt(p []byte, offset int64) (int, error) {
-	if offset < 0 || offset > f.max || int64(len(p)) > f.max-offset {
-		return 0, errors.New("view-once cache media too large")
-	}
-	return f.File.WriteAt(p, offset)
-}
-
-func (f *viewOnceCacheFile) Truncate(size int64) error {
-	if size < 0 || size > f.max {
-		return errors.New("view-once cache media too large")
-	}
-	return f.File.Truncate(size)
-}
-
-func (f *viewOnceCacheFile) ReadFrom(r io.Reader) (int64, error) {
-	return io.Copy(struct{ io.Writer }{f}, r)
 }

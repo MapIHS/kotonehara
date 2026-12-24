@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 const maxResponseSize = 4 << 20 // 4 MiB
@@ -42,10 +44,7 @@ func (c *Client) Generate(ctx context.Context, payload Payload) ([]byte, error) 
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		snippet := string(body)
-		if len(snippet) > 180 {
-			snippet = snippet[:180]
-		}
+		snippet := textutil.Truncate(string(body), 180, "")
 		return nil, fmt.Errorf("quote: api http %d: %s", resp.StatusCode, snippet)
 	}
 

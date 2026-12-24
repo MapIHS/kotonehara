@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MapIHS/kotonehara/internal/service/httpclient"
+	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
 const maxResponseBytes = 8 * 1024 * 1024
@@ -292,10 +293,7 @@ func openAIHTTPStatusError(statusCode int, body []byte) error {
 	}
 
 	if message == "" {
-		message = strings.Join(strings.Fields(string(body)), " ")
-		if len(message) > 220 {
-			message = message[:220]
-		}
+		message = textutil.Truncate(strings.Join(strings.Fields(string(body)), " "), 220, "")
 	}
 
 	if message == "" {
