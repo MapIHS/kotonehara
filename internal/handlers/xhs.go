@@ -35,7 +35,7 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			targetURL := firstURLFromText(m.Query)
 			if targetURL == "" {
-				m.Reply(ctx, "Link XHS/Rednote-nya belum ada.")
+				m.Fail(ctx, "Link XHS/Rednote-nya belum ada.", nil)
 				return
 			}
 
@@ -45,7 +45,7 @@ func init() {
 
 			res, err := ap.Rednote(ctx, targetURL)
 			if err != nil {
-				m.Reply(ctx, err.Error())
+				m.FailText(ctx, "Media Rednote gagal diambil", err.Error(), err)
 				return
 			}
 
@@ -59,7 +59,7 @@ func init() {
 			}
 
 			if len(albumMedia) == 0 {
-				m.Reply(ctx, "Media Rednote tidak ditemukan.")
+				m.Fail(ctx, "Media Rednote tidak ditemukan.", nil)
 				return
 			}
 

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/commands"
@@ -17,18 +16,18 @@ func brat(ctx context.Context, client *clients.Client, m *message.Message, cfg c
 
 	res, err := bratimage.Render(bratimage.Options{Text: m.Query})
 	if err != nil {
-		m.Reply(ctx, "Gagal bikin brat lokal: "+err.Error())
+		m.FailDetail(ctx, "Gagal bikin brat lokal", err)
 		return
 	}
 
 	stc, err := sticker.BuildSticker(ctx, res, m.PushName, false, false)
 	if err != nil {
-		m.Reply(ctx, fmt.Sprintf("Ada yang salah: %s", err))
+		m.FailDetail(ctx, "Ada yang salah", err)
 		return
 	}
 
 	if _, err := client.SendSticker(ctx, m.From, stc, false, false, m.ID); err != nil {
-		m.Reply(ctx, "Stikernya belum bisa dikirim, yaa.")
+		m.Fail(ctx, "Stikernya belum bisa dikirim, yaa.", err)
 		return
 	}
 }

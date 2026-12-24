@@ -2,6 +2,9 @@ package devices
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -69,5 +72,41 @@ func TestEventsOnlyRunFreshCommandsFromChats(t *testing.T) {
 				t.Fatalf("command ran %d times, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLateCommandLeavesALogLine(t *testing.T) {
+	commands.Register(&commands.Command{Name: "latelogtest", IsPrefix: true, SkipQuota: true,
+		Exec: func(context.Context, *clients.Client, *message.Message, config.Config) { t.Error("a late command ran") }})
+	file, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stdout
+	os.Stdout = file
+	defer func() { os.Stdout = previous; _ = file.Close() }()
+
+	user := types.NewJID("6281000000001", types.DefaultUserServer)
+	d := New(nil, config.Config{Prefix: "."}, context.Background())
+	handle := d.registerEventHandler(nil, nil)
+	for _, body := range []string{".latelogtest isi rahasia", "obrolan biasa"} {
+		handle(&events.Message{
+			Info: types.MessageInfo{
+				MessageSource: types.MessageSource{Chat: user, Sender: user, IsFromMe: true},
+				ID:            "TEST", Timestamp: time.Now().Add(-7*time.Minute - 30*time.Second),
+			},
+			Message: &waE2E.Message{Conversation: proto.String(body)},
+		})
+	}
+	out, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := string(out)
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, user.User) || !strings.Contains(log, "latelogtest") || !strings.Contains(log, "Pesan terlambat 7 menit") {
+		t.Fatalf("log = %q", log)
+	}
+	if strings.Contains(log, "rahasia") {
+		t.Fatal("the message text reached the log")
 	}
 }

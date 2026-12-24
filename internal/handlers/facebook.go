@@ -55,7 +55,7 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			args := strings.Fields(m.Query)
 			if len(args) == 0 || !message.IsValidURL(args[0]) {
-				m.Reply(ctx, "Link tidak valid. Pastikan kamu mengirimkan link yang benar.")
+				m.Fail(ctx, "Link tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 				return
 			}
 
@@ -65,7 +65,7 @@ func init() {
 
 			res, err := ap.Facebook(ctx, args[0])
 			if err != nil {
-				m.Reply(ctx, facebookFailureText(err))
+				m.FailText(ctx, "Media Facebook gagal diambil", facebookFailureText(err), err)
 				return
 			}
 

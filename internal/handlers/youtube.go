@@ -19,7 +19,7 @@ import (
 func ytv(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	args := strings.Fields(m.Query)
 	if len(args) == 0 || !message.IsValidURL(args[0]) {
-		m.Reply(ctx, "Link YouTube tidak valid. Pastikan kamu mengirimkan link yang benar.")
+		m.Fail(ctx, "Link YouTube tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 		return
 	}
 
@@ -39,7 +39,7 @@ func ytv(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 	if isYoutubePostURL(targetURL) {
 		post, err := ap.YoutubePost(ctx, targetURL)
 		if err != nil {
-			m.Reply(ctx, "Gagal mengambil post YouTube. Coba lagi sebentar, yaa.")
+			m.Fail(ctx, "Gagal mengambil post YouTube. Coba lagi sebentar, yaa.", err)
 			return
 		}
 		if len(post.Photos) > 0 {
@@ -53,7 +53,7 @@ func ytv(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 			return
 		}
 		if post.VideoURL == "" {
-			m.Reply(ctx, "Post YouTube ini tidak memiliki gambar atau video, yaa.")
+			m.Fail(ctx, "Post YouTube ini tidak memiliki gambar atau video, yaa.", nil)
 			return
 		}
 		targetURL = post.VideoURL
@@ -61,7 +61,7 @@ func ytv(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 
 	info, err := ap.YoutubeInfo(ctx, targetURL)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Info video YouTube gagal diambil", err.Error(), err)
 		return
 	}
 
@@ -100,14 +100,14 @@ func ytv(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 
 	res, err := ap.YoutubeDownloadFile(ctx, targetURL, quality, true)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Unduhan YouTube gagal", err.Error(), err)
 		return
 	}
 
 	defer os.Remove(res.Name())
 	defer res.Close()
 	if _, err := client.SendVideoFile(ctx, m.From, res, false, "", m.ID); err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Video YouTube gagal dikirim", err.Error(), err)
 	}
 
 }
@@ -152,7 +152,7 @@ func sendYoutubePostPhotos(post *api.YoutubePostResult, send func([]clients.Albu
 func yta(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	args := strings.Fields(m.Query)
 	if len(args) == 0 || !message.IsValidURL(args[0]) {
-		m.Reply(ctx, "Link YouTube tidak valid. Pastikan kamu mengirimkan link yang benar.")
+		m.Fail(ctx, "Link YouTube tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 		return
 	}
 
@@ -164,7 +164,7 @@ func yta(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 
 	info, err := ap.YoutubeInfo(ctx, targetURL)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Info video YouTube gagal diambil", err.Error(), err)
 		return
 	}
 
@@ -172,7 +172,7 @@ func yta(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 
 	res, err := ap.YoutubeDownloadFile(ctx, targetURL, "", false)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Unduhan YouTube gagal", err.Error(), err)
 		return
 	}
 
@@ -182,7 +182,7 @@ func yta(ctx context.Context, client *clients.Client, m *message.Message, cfg co
 	fileName := cleanTitle + ".mp3"
 
 	if _, err := client.SendDocumentFile(ctx, m.From, res, fileName, "", m.ID); err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Audio YouTube gagal dikirim", err.Error(), err)
 	}
 
 }

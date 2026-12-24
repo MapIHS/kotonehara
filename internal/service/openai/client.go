@@ -278,6 +278,9 @@ func (e *httpStatusError) Error() string {
 	return fmt.Sprintf("openai api http %d: %s", e.StatusCode, e.Message)
 }
 
+// LogReason leaves out Message, which can repeat part of the conversation.
+func (e *httpStatusError) LogReason() string { return fmt.Sprintf("HTTP %d", e.StatusCode) }
+
 func openAIHTTPStatusError(statusCode int, body []byte) error {
 	message := ""
 

@@ -287,12 +287,12 @@ func sendTelegramStickers(ctx context.Context, set *telegram.StickerSet, deps te
 func handleTelegramSticker(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config, packQuery string) {
 	packName := telegram.ExtractPackName(packQuery)
 	if packName == "" {
-		_, _ = m.Reply(ctx, "Kirim link sticker pack Telegram yang ingin diunduh, yaa.\nContoh: .telesticker https://t.me/addstickers/animals")
+		m.Fail(ctx, "Kirim link sticker pack Telegram yang ingin diunduh, yaa.\nContoh: .telesticker https://t.me/addstickers/animals", nil)
 		return
 	}
 
 	if cfg.TelegramBotToken == "" {
-		_, _ = m.Reply(ctx, "TELEGRAM_BOT_TOKEN belum diatur di env, yaa.")
+		m.Fail(ctx, "TELEGRAM_BOT_TOKEN belum diatur di env, yaa.", nil)
 		return
 	}
 
@@ -302,7 +302,7 @@ func handleTelegramSticker(ctx context.Context, client *clients.Client, m *messa
 
 	set, err := tgClient.GetStickerSet(ctx, packName)
 	if err != nil {
-		_, _ = m.Reply(ctx, telegramStickerFailureReply(err))
+		m.FailText(ctx, "Sticker pack Telegram gagal diambil", telegramStickerFailureReply(err), err)
 		return
 	}
 
@@ -357,11 +357,11 @@ func handleTelegramSticker(ctx context.Context, client *clients.Client, m *messa
 	log.Printf("telegram sticker: sent=%d requested=%d tooLarge=%d", sent, total, tooLarge)
 	switch {
 	case sent == 0 && tooLarge > 0 && tooLarge == total:
-		_, _ = m.Reply(ctx, "Stiker animasi melebihi 1 MB dan belum bisa dikonversi, yaa.")
+		m.Fail(ctx, "Stiker animasi melebihi 1 MB dan belum bisa dikonversi, yaa.", nil)
 	case sent == 0:
-		_, _ = m.Reply(ctx, "Stiker dari pack Telegram ini belum bisa dibuat, yaa.")
+		m.Fail(ctx, "Stiker dari pack Telegram ini belum bisa dibuat, yaa.", nil)
 	default:
-		_, _ = m.Reply(ctx, fmt.Sprintf("%d dari %d stiker berhasil dibuat, yaa.", sent, total))
+		m.FailText(ctx, "Hanya sebagian stiker Telegram dibuat", fmt.Sprintf("%d dari %d stiker berhasil dibuat, yaa.", sent, total), nil)
 	}
 }
 

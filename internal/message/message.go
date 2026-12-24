@@ -2,6 +2,7 @@ package message
 
 import (
 	"context"
+	"sync"
 
 	"github.com/MapIHS/kotonehara/internal/identity"
 	"go.mau.fi/whatsmeow"
@@ -61,4 +62,7 @@ type Message struct {
 	Msg *events.Message
 
 	Reply func(ctx context.Context, text string, opts ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error)
+
+	failureMu sync.Mutex
+	failure   string
 }

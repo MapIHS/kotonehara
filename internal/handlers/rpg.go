@@ -29,7 +29,7 @@ func init() {
 func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicURL string, sendPrivate func(types.JID, string) error) {
 	reply := func(text string) { _, _ = m.Reply(ctx, text) }
 	if s == nil {
-		reply("RPG belum aktif. Pemilik bot perlu mengatur koneksi RPG di VPS terlebih dahulu.")
+		m.Fail(ctx, "RPG belum aktif. Pemilik bot perlu mengatur koneksi RPG di VPS terlebih dahulu.", nil)
 		return
 	}
 	id := m.Identity
@@ -38,7 +38,7 @@ func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicUR
 	}
 	p, err := s.EnsurePlayer(ctx, id.AliasStrings(), m.PushName)
 	if err != nil {
-		reply(rpgError(err))
+		m.FailText(ctx, "RPG belum bisa diproses", rpgError(err), err)
 		return
 	}
 	parts := strings.Fields(strings.ToLower(strings.TrimSpace(m.Query)))
@@ -50,13 +50,13 @@ func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicUR
 	case "", "mulai", "jelajah", "lanjut":
 		ticket, err := s.IssueTicket(ctx, p.ID)
 		if err != nil {
-			reply(rpgError(err))
+			m.FailText(ctx, "RPG belum bisa diproses", rpgError(err), err)
 			return
 		}
 		text := rpgSummary(p, s.Catalog()) + "\n\n🗺️ Buka game:\n" + strings.TrimRight(publicURL, "/") + "/rpg/#ticket=" + ticket + "\n\nLink pribadi ini berlaku 2 menit dan hanya sekali pakai. Jangan bagikan. Battle dan koleksi disimpan di akunmu."
 		if err = sendPrivate(m.Sender.ToNonAD(), text); err != nil {
 			log.Printf("RPG private link delivery failed: %v", err)
-			reply("Link game gagal dikirim ke chat pribadi. Coba kirim .rpg lanjut langsung ke bot.")
+			m.Fail(ctx, "Link game gagal dikirim ke chat pribadi. Coba kirim .rpg lanjut langsung ke bot.", err)
 			return
 		}
 		if m.IsGroup {
@@ -84,11 +84,11 @@ func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicUR
 		reply(strings.Join(lines, "\n"))
 	case "gacha":
 		if len(parts) != 2 || (parts[1] != "1" && parts[1] != "10") {
-			reply("Gunakan .rpg gacha 1 atau .rpg gacha 10. Biaya 160 Embun Bintang per tarikan.")
+			m.Fail(ctx, "Gunakan .rpg gacha 1 atau .rpg gacha 10. Biaya 160 Embun Bintang per tarikan.", nil)
 			return
 		}
 		if m.StanzaID == "" {
-			reply("ID pesan tidak tersedia. Kirim ulang command dalam pesan baru.")
+			m.Fail(ctx, "ID pesan tidak tersedia. Kirim ulang command dalam pesan baru.", nil)
 			return
 		}
 		count := 1
@@ -99,7 +99,7 @@ func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicUR
 		request := "wa:" + hex.EncodeToString(hash[:])
 		out, err := s.Summon(ctx, p.ID, request, rpg.BannerID, count)
 		if err != nil {
-			reply(rpgError(err))
+			m.FailText(ctx, "RPG belum bisa diproses", rpgError(err), err)
 			return
 		}
 		lines := []string{"✨ *Hasil pemanggilan*"}
@@ -117,7 +117,7 @@ func handleRPG(ctx context.Context, m *message.Message, s *rpg.Service, publicUR
 	case "riwayat":
 		history, err := s.History(ctx, p.ID)
 		if err != nil {
-			reply(rpgError(err))
+			m.FailText(ctx, "RPG belum bisa diproses", rpgError(err), err)
 			return
 		}
 		if len(history) == 0 {

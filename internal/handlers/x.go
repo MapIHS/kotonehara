@@ -160,7 +160,7 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			args := strings.Fields(m.Query)
 			if len(args) == 0 || !message.IsValidURL(args[0]) {
-				m.Reply(ctx, "Link X/Twitter tidak valid. Pastikan kamu mengirimkan link yang benar.")
+				m.Fail(ctx, "Link X/Twitter tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 				return
 			}
 
@@ -170,13 +170,13 @@ func init() {
 
 			res, err := ap.X(ctx, args[0])
 			if err != nil {
-				m.Reply(ctx, "Gagal: "+err.Error())
+				m.FailDetail(ctx, "Gagal", err)
 				return
 			}
 
 			mediaLinks := SelectMediaToSend(res.MediaLinks)
 			if len(mediaLinks) == 0 {
-				m.Reply(ctx, "Media tidak ditemukan dari link X/Twitter ini.")
+				m.Fail(ctx, "Media tidak ditemukan dari link X/Twitter ini.", nil)
 				return
 			}
 

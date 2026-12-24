@@ -84,7 +84,7 @@ func extractOpusAudio(ctx context.Context, raw []byte, duration time.Duration) (
 func stickerAudio(ctx context.Context, client *clients.Client, m *message.Message, _ config.Config) {
 	crop, ok := parseStickerCrop(m.Query)
 	if !ok {
-		_, _ = m.Reply(ctx, stickerCropUsage)
+		m.Fail(ctx, stickerCropUsage, nil)
 		return
 	}
 
@@ -93,43 +93,43 @@ func stickerAudio(ctx context.Context, client *clients.Client, m *message.Messag
 
 	raw, err := client.DownloadMedia(opCtx, m)
 	if err != nil || len(raw) == 0 {
-		_, _ = m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
+		failMedia(ctx, m, err, "Media belum bisa diambil, yaa.")
 		return
 	}
 
 	if sticker.IsGIF(raw) {
-		_, _ = m.Reply(ctx, "GIF biasa tidak punya suara. Pilih video yang ada audionya, yaa.")
+		m.Fail(ctx, "GIF biasa tidak punya suara. Pilih video yang ada audionya, yaa.", nil)
 		return
 	}
 
 	stickerData, err := sticker.BuildStickerWithCrop(opCtx, raw, m.PushName, false, true, crop)
 	if err != nil {
 		if errors.Is(err, sticker.ErrAnimatedStickerTooLarge) {
-			_, _ = m.Reply(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba pakai video yang lebih pendek, yaa.")
+			m.Fail(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba pakai video yang lebih pendek, yaa.", nil)
 			return
 		}
-		_, _ = m.Reply(ctx, fmt.Sprintf("Stikernya belum bisa dibuat: %s", err))
+		m.FailDetail(ctx, "Stikernya belum bisa dibuat", err)
 		return
 	}
 	// Compression can shorten the animation, so use the final frame timing.
 	duration, err := sticker.AnimationDuration(stickerData)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Animasinya belum bisa dibuat. Coba video yang lebih panjang, yaa.")
+		m.Fail(ctx, "Animasinya belum bisa dibuat. Coba video yang lebih panjang, yaa.", err)
 		return
 	}
 
 	audioData, err := extractOpusAudio(opCtx, raw, duration)
 	if errors.Is(err, errStickerAudioStream) {
-		_, _ = m.Reply(ctx, "Videonya tidak memiliki audio. Pilih video yang ada suaranya, yaa.")
+		m.Fail(ctx, "Videonya tidak memiliki audio. Pilih video yang ada suaranya, yaa.", err)
 		return
 	}
 	if err != nil {
-		_, _ = m.Reply(ctx, "Audio belum bisa diekstrak. Pastikan videonya valid dan coba lagi, yaa.")
+		m.Fail(ctx, "Audio belum bisa diekstrak. Pastikan videonya valid dan coba lagi, yaa.", err)
 		return
 	}
 
 	if _, err := client.SendAudioSticker(opCtx, m.From, stickerData, audioData, duration, m.ID); err != nil {
-		_, _ = m.Reply(ctx, "Stiker audio belum bisa dikirim, yaa.")
+		m.Fail(ctx, "Stiker audio belum bisa dikirim, yaa.", err)
 		return
 	}
 }

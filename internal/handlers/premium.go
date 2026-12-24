@@ -26,13 +26,13 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			args := strings.Fields(m.Query)
 			if len(args) == 0 {
-				m.Reply(ctx, "Format: `.addpremium <nomor>` atau `.addpremium <nomor> <hari>`\nNomor internasional: kode negara + nomor, tanpa spasi. Awalan + atau 00 boleh dipakai.\n\nContoh:\n`.addpremium +14155552671` → permanent\n`.addpremium 447700900123 30` → 30 hari\n`.addpremium 08123456789 30` → nomor Indonesia, 30 hari")
+				m.Fail(ctx, "Format: `.addpremium <nomor>` atau `.addpremium <nomor> <hari>`\nNomor internasional: kode negara + nomor, tanpa spasi. Awalan + atau 00 boleh dipakai.\n\nContoh:\n`.addpremium +14155552671` → permanent\n`.addpremium 447700900123 30` → 30 hari\n`.addpremium 08123456789 30` → nomor Indonesia, 30 hari", nil)
 				return
 			}
 
 			phone, err := normalizePremiumPhone(args[0])
 			if err != nil {
-				m.Reply(ctx, err.Error())
+				m.FailText(ctx, "Nomor premium tidak valid", err.Error(), err)
 				return
 			}
 
@@ -42,7 +42,7 @@ func init() {
 			if len(args) >= 2 {
 				d, err := strconv.Atoi(args[1])
 				if err != nil || d <= 0 {
-					m.Reply(ctx, "Jumlah hari harus berupa angka positif.")
+					m.Fail(ctx, "Jumlah hari harus berupa angka positif.", nil)
 					return
 				}
 				days = d
@@ -50,13 +50,13 @@ func init() {
 
 			qc := quota.Global()
 			if qc == nil {
-				m.Reply(ctx, "Sistem kuota belum aktif.")
+				m.Fail(ctx, "Sistem kuota belum aktif.", nil)
 				return
 			}
 
 			err = qc.AddPremium(ctx, targetJID.String(), m.Identity.StateJID(), days)
 			if err != nil {
-				m.Reply(ctx, "Gagal menambahkan premium: "+err.Error())
+				m.FailDetail(ctx, "Gagal menambahkan premium", err)
 				return
 			}
 
@@ -87,13 +87,13 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			args := strings.Fields(m.Query)
 			if len(args) == 0 {
-				m.Reply(ctx, "Format: `.delpremium <nomor>`\nGunakan kode negara + nomor tanpa spasi; awalan + atau 00 boleh dipakai.\n\nContoh: `.delpremium +14155552671`\nNomor Indonesia juga bisa memakai 08…")
+				m.Fail(ctx, "Format: `.delpremium <nomor>`\nGunakan kode negara + nomor tanpa spasi; awalan + atau 00 boleh dipakai.\n\nContoh: `.delpremium +14155552671`\nNomor Indonesia juga bisa memakai 08…", nil)
 				return
 			}
 
 			phone, err := normalizePremiumPhone(args[0])
 			if err != nil {
-				m.Reply(ctx, err.Error())
+				m.FailText(ctx, "Nomor premium tidak valid", err.Error(), err)
 				return
 			}
 
@@ -101,13 +101,13 @@ func init() {
 
 			qc := quota.Global()
 			if qc == nil {
-				m.Reply(ctx, "Sistem kuota belum aktif.")
+				m.Fail(ctx, "Sistem kuota belum aktif.", nil)
 				return
 			}
 
 			err = qc.RemovePremium(ctx, targetJID.String())
 			if err != nil {
-				m.Reply(ctx, "Gagal menghapus premium: "+err.Error())
+				m.FailDetail(ctx, "Gagal menghapus premium", err)
 				return
 			}
 
@@ -126,13 +126,13 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			qc := quota.Global()
 			if qc == nil {
-				m.Reply(ctx, "Sistem kuota belum aktif.")
+				m.Fail(ctx, "Sistem kuota belum aktif.", nil)
 				return
 			}
 
 			users, err := qc.ListPremium(ctx)
 			if err != nil {
-				m.Reply(ctx, "Gagal mengambil daftar premium: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengambil daftar premium", err)
 				return
 			}
 

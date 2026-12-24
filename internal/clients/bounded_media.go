@@ -24,6 +24,8 @@ func (e *MediaTooLargeError) Error() string {
 	return fmt.Sprintf("media melebihi batas %d MB", e.Limit>>20)
 }
 
+func (e *MediaTooLargeError) LogReason() string { return "file terlalu besar" }
+
 type mediaDownloader func(context.Context, whatsmeow.DownloadableMessage, whatsmeow.File) error
 
 // Download fetches WhatsApp media of at most limit bytes.

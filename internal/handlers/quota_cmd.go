@@ -23,13 +23,13 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			qc := quota.Global()
 			if qc == nil {
-				m.Reply(ctx, "Sistem kuota belum aktif.")
+				m.Fail(ctx, "Sistem kuota belum aktif.", nil)
 				return
 			}
 
 			info, err := qc.GetIdentityUsageInfo(ctx, m.Identity.StateJID(), m.Identity.AliasStrings())
 			if err != nil {
-				m.Reply(ctx, "Gagal mengambil info kuota.")
+				m.Fail(ctx, "Gagal mengambil info kuota.", err)
 				return
 			}
 

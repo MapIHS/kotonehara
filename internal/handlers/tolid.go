@@ -29,7 +29,7 @@ func init() {
 func toLID(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	pn, alreadyLID, err := parseLIDTarget(m.Query)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Nomor tidak valid. Contoh: .tolid 6281234567890")
+		m.Fail(ctx, "Nomor tidak valid. Contoh: .tolid 6281234567890", err)
 		return
 	}
 	if alreadyLID {
@@ -39,11 +39,11 @@ func toLID(ctx context.Context, client *clients.Client, m *message.Message, cfg 
 
 	lid, err := client.WA.Store.LIDs.GetLIDForPN(ctx, pn)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Gagal mencari LID: "+err.Error())
+		m.FailDetail(ctx, "Gagal mencari LID", err)
 		return
 	}
 	if lid.IsEmpty() {
-		_, _ = m.Reply(ctx, "LID belum tersimpan untuk nomor "+pn.User+". Bot hanya dapat menampilkan mapping yang sudah diterima WhatsApp dari riwayat chat, pesan, atau sinkronisasi.")
+		m.FailText(ctx, "LID belum tersimpan untuk nomor itu", "LID belum tersimpan untuk nomor "+pn.User+". Bot hanya dapat menampilkan mapping yang sudah diterima WhatsApp dari riwayat chat, pesan, atau sinkronisasi.", nil)
 		return
 	}
 

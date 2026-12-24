@@ -16,7 +16,7 @@ import (
 func threads(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	args := strings.Fields(m.Query)
 	if len(args) == 0 || !message.IsValidURL(args[0]) {
-		m.Reply(ctx, "Link Threads tidak valid. Pastikan kamu mengirimkan link yang benar.")
+		m.Fail(ctx, "Link Threads tidak valid. Pastikan kamu mengirimkan link yang benar.", nil)
 		return
 	}
 
@@ -25,7 +25,7 @@ func threads(ctx context.Context, client *clients.Client, m *message.Message, cf
 	ap := api.Shared(cfg.BASEApiURL, 120*time.Second)
 	res, err := ap.Threads(ctx, args[0])
 	if err != nil {
-		m.Reply(ctx, "Gagal: "+err.Error())
+		m.FailDetail(ctx, "Gagal", err)
 		return
 	}
 
@@ -50,7 +50,7 @@ func threads(ctx context.Context, client *clients.Client, m *message.Message, cf
 	}
 
 	if len(albumMedia) == 0 {
-		m.Reply(ctx, "Media Threads tidak ditemukan.")
+		m.Fail(ctx, "Media Threads tidak ditemukan.", nil)
 		return
 	}
 

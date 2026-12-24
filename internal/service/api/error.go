@@ -23,6 +23,9 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("%s api http %d: %s", e.Service, e.Status, e.Message)
 }
 
+// LogReason leaves out Message, which can repeat what the user asked for.
+func (e *HTTPError) LogReason() string { return fmt.Sprintf("HTTP %d", e.Status) }
+
 func apiHTTPStatusError(service string, statusCode int, body []byte) error {
 	var payload struct {
 		Message string      `json:"message"`

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/infra/config"
@@ -66,6 +67,13 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 		return
 	}
 
+	started := false
+	defer func() {
+		if !started && m.Failure() != "" {
+			logOutcome(userName(m), cmd.Name, m.Failure())
+		}
+	}()
+
 	cooldownKeys := make([]string, 0, 4)
 	for _, alias := range m.Identity.AliasStrings() {
 		cooldownKeys = append(cooldownKeys, alias+"|"+cmd.Name)
@@ -74,10 +82,10 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 		cooldownKeys = append(cooldownKeys, m.Sender.ToNonAD().String()+"|"+cmd.Name)
 	}
 	if !allowCooldownAliases(cooldownKeys) {
+		// Logged as rarely as the sticker is sent, so spam cannot flood the log.
 		if shouldSendCooldownSticker(cooldownKeys[0]) {
-			if data, err := loadSpamSticker(); err == nil && len(data) > 0 {
-				_, _ = c.SendSticker(ctx, m.From, data, false, false, m.ID)
-			}
+			m.Failed("Perintah diulang terlalu cepat", nil)
+			sendCooldownSticker(ctx, c, m)
 		}
 		return
 	}
@@ -94,34 +102,35 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 	}
 
 	if cmd.IsOwner && !m.IsOwner {
+		m.Failed("Khusus owner", nil)
 		if data, err := loadOwnerSticker(); err == nil && len(data) > 0 {
 			_, _ = c.SendSticker(ctx, m.From, data, false, false, m.ID)
 		}
 		return
 	}
 	if cmd.IsMedia && m.Media == nil && !(cmd.AllowAlbum && m.QuotedAlbumID != "") {
-		_, _ = m.Reply(ctx, "Media-nya dibutuhkan, yaa.")
+		m.Fail(ctx, "Media-nya dibutuhkan, yaa.", nil)
 		return
 	}
 	if cmd.IsQuery {
 		m.Query = quotedQuery(cmd, m)
 	}
 	if cmd.IsQuery && m.Query == "" {
-		_, _ = m.Reply(ctx, "Kueri-nya dibutuhkan, yaa.")
+		m.Fail(ctx, "Kueri-nya dibutuhkan, yaa.", nil)
 		return
 	}
 	if cmd.IsGroup && !m.IsGroup {
-		_, _ = m.Reply(ctx, "Hanya untuk grup, yaa.")
+		m.Fail(ctx, "Hanya untuk grup, yaa.", nil)
 		return
 	}
 	if cmd.IsPrivate && m.IsGroup {
 		if strings.Contains(strings.ToLower(cmd.Tags), "nsfw") {
 			if !store.IsNSFWEnabled(m.From.ToNonAD().String()) {
-				_, _ = m.Reply(ctx, "Fitur NSFW dinonaktifkan di grup ini.\n\n_Admin dapat menyalakannya dengan perintah .nsfw_")
+				m.Fail(ctx, "Fitur NSFW dinonaktifkan di grup ini.\n\n_Admin dapat menyalakannya dengan perintah .nsfw_", nil)
 				return
 			}
 		} else {
-			_, _ = m.Reply(ctx, "Hanya untuk chat pribadi, yaa.")
+			m.Fail(ctx, "Hanya untuk chat pribadi, yaa.", nil)
 			return
 		}
 	}
@@ -129,11 +138,11 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 		fillAdminStatus(ctx, c, m)
 	}
 	if m.IsGroup && cmd.IsAdmin && !m.IsAdmin {
-		_, _ = m.Reply(ctx, "Perintah ini untuk admin grup, yaa.")
+		m.Fail(ctx, "Perintah ini untuk admin grup, yaa.", nil)
 		return
 	}
 	if m.IsGroup && cmd.IsBotAdmin && !m.IsBotAdmin {
-		_, _ = m.Reply(ctx, "Tolong jadikan bot sebagai admin dulu, yaa.")
+		m.Fail(ctx, "Tolong jadikan bot sebagai admin dulu, yaa.", nil)
 		return
 	}
 
@@ -148,11 +157,11 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 			// The checker already applied its fail-open/fail-closed policy;
 			// an error here means the command must not run.
 			log.Printf("quota check error: %v", err)
-			_, _ = m.Reply(ctx, "Sistem kuota sedang bermasalah. Coba lagi nanti, yaa.")
+			m.Fail(ctx, "Sistem kuota sedang bermasalah. Coba lagi nanti, yaa.", err)
 			return
 		}
 		if !allowed {
-			_, _ = m.Reply(ctx, blockMsg)
+			m.FailText(ctx, "Kuota harian habis", blockMsg, nil)
 			return
 		}
 	}
@@ -165,17 +174,62 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 		_, _ = m.Reply(ctx, "Tunggu sebentar, yaa.")
 	}
 
-	userName := m.PushName
-	if userName == "" {
-		userName = m.Sender.User
-	}
-
-	runWithSpinner(ctx, userName, cmd.Name, func() {
+	started = true
+	runWithSpinner(ctx, userName(m), cmd.Name, m.Failure, func() {
+		finished := false
+		defer func() {
+			if !finished {
+				m.Failed("Perintah berhenti karena panic", nil)
+			}
+		}()
 		cmd.Exec(ctx, c, m, cfg)
+		finished = true
 	})
 }
 
-func runWithSpinner(ctx context.Context, userName, commandName string, run func()) {
+var sendCooldownSticker = func(ctx context.Context, c *clients.Client, m *message.Message) {
+	if data, err := loadSpamSticker(); err == nil && len(data) > 0 {
+		_, _ = c.SendSticker(ctx, m.From, data, false, false, m.ID)
+	}
+}
+
+func userName(m *message.Message) string {
+	if m.PushName == "" {
+		return m.Sender.User
+	}
+	return printable(m.PushName)
+}
+
+// printable drops control characters: the name is chosen by the user, who could
+// otherwise start log lines of their own.
+func printable(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+}
+
+// logOutcome prints how a command ended; failure is empty for a success.
+func logOutcome(userName, commandName, failure string) {
+	color, mark := "32", "✓"
+	if failure != "" {
+		color, mark = "31", "✗"
+		failure = ": " + failure
+	}
+	fmt.Printf("\r\033[K\033[1;%sm[%s]\033[0m \033[1;36m%s\033[0m use command \033[1;32m%s\033[0m%s\n", color, mark, userName, commandName, failure)
+}
+
+// LogLate records a command that is skipped because it arrived too late. The
+// sender gets no answer, so the log is the only trace.
+func LogLate(body, pushName string, age time.Duration, cfg config.Config) {
+	if cmd, ok := invoked(body, cfg); ok {
+		logOutcome(printable(pushName), cmd.Name, fmt.Sprintf("Pesan terlambat %d menit", int(age.Minutes())))
+	}
+}
+
+func runWithSpinner(ctx context.Context, userName, commandName string, failure func() string, run func()) {
 	spinner := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 	done := make(chan struct{})
 	finished := make(chan struct{})
@@ -196,9 +250,10 @@ func runWithSpinner(ctx context.Context, userName, commandName string, run func(
 		for {
 			select {
 			case <-done:
-				fmt.Printf("\r\033[K\033[1;32m[✓]\033[0m \033[1;36m%s\033[0m use command \033[1;32m%s\033[0m\n", userName, commandName)
+				logOutcome(userName, commandName, failure())
 				return
 			case <-ctx.Done():
+				logOutcome(userName, commandName, "Bot berhenti sebelum perintah selesai")
 				return
 			case <-timer.C:
 				fmt.Printf("\r\033[K\033[1;35m[%s]\033[0m \033[1;36m%s\033[0m use command \033[1;32m%s\033[0m", spinner[i%len(spinner)], userName, commandName)

@@ -18,18 +18,18 @@ func init() {
 		Name: "youtubesearch", As: []string{"ytsearch", "yts"}, Tags: "search", Description: "Cari video YouTube: <kata kunci>", IsPrefix: true, IsQuery: true,
 		Exec: func(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 			if strings.TrimSpace(cfg.BASEApiURL) == "" {
-				m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 			workCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			defer cancel()
 			results, err := api.Shared(cfg.BASEApiURL, 90*time.Second).YoutubeSearch(workCtx, strings.TrimSpace(m.Query), 5)
 			if err != nil {
-				m.Reply(ctx, "Gagal mencari YouTube: "+err.Error())
+				m.FailDetail(ctx, "Gagal mencari YouTube", err)
 				return
 			}
 			if len(results) == 0 {
-				m.Reply(ctx, "Tidak ada video YouTube yang ditemukan.")
+				m.Fail(ctx, "Tidak ada video YouTube yang ditemukan.", nil)
 				return
 			}
 			var entries []string
@@ -46,23 +46,23 @@ func init() {
 		Name: "youtubeinfo", As: []string{"ytinfo"}, Tags: "downloader", Description: "Info video YouTube: <URL>", IsPrefix: true, IsQuery: true,
 		Exec: func(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 			if strings.TrimSpace(cfg.BASEApiURL) == "" {
-				m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 			args := strings.Fields(m.Query)
 			if len(args) != 1 || !message.IsValidURL(args[0]) {
-				m.Reply(ctx, "Gunakan ytinfo <URL YouTube>.")
+				m.Fail(ctx, "Gunakan ytinfo <URL YouTube>.", nil)
 				return
 			}
 			workCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			defer cancel()
 			info, err := api.Shared(cfg.BASEApiURL, 90*time.Second).YoutubeInfo(workCtx, args[0])
 			if err != nil {
-				m.Reply(ctx, "Gagal mengambil info YouTube: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengambil info YouTube", err)
 				return
 			}
 			if info == nil || info.ID == "" {
-				m.Reply(ctx, "Info video YouTube tidak ditemukan.")
+				m.Fail(ctx, "Info video YouTube tidak ditemukan.", nil)
 				return
 			}
 			m.Reply(ctx, fmt.Sprintf("*%s*\nChannel: %s\nDurasi: %s\nTayangan: %d\nLikes: %d\nKualitas: %s\n\n%s", wikiExcerpt(info.Title, 200), wikiExcerpt(info.Channel.Name, 100), fmtPlayDuration(info.Duration), info.Views, info.Likes, strings.Join(info.Videos, ", "), wikiExcerpt(info.Description, 2500)))

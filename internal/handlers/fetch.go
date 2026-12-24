@@ -278,7 +278,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 
 	u, err := parseFetchURL(m.Query)
 	if err != nil {
-		m.Reply(ctx, "Awali URL dengan http:// atau https://, yaa.")
+		m.Fail(ctx, "Awali URL dengan http:// atau https://, yaa.", nil)
 		return
 	}
 
@@ -286,7 +286,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	defer cancel()
 
 	if err := validateFetchURL(fetchCtx, u, net.DefaultResolver); err != nil {
-		m.Reply(ctx, "Tujuan URL tidak diizinkan atau tidak dapat diverifikasi, yaa.")
+		m.Fail(ctx, "Tujuan URL tidak diizinkan atau tidak dapat diverifikasi, yaa.", err)
 		return
 	}
 	httpClient := safeFetchHTTPClient(fetchHTTPClient(client), net.DefaultResolver)
@@ -295,7 +295,7 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		if resp, err := httpClient.Do(req); err == nil && resp != nil {
 			if resp.StatusCode < http.StatusBadRequest && tooLarge(resp.Header.Get("Content-Length")) {
 				_ = resp.Body.Close()
-				m.Reply(ctx, "Ukuran konten terlalu besar, yaa.")
+				m.Fail(ctx, "Ukuran konten terlalu besar, yaa.", nil)
 				return
 			}
 			_ = resp.Body.Close()
@@ -304,33 +304,33 @@ func fetchCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 
 	req, err := newFetchRequest(fetchCtx, http.MethodGet, u)
 	if err != nil {
-		m.Reply(ctx, "URL tidak valid, yaa.")
+		m.Fail(ctx, "URL tidak valid, yaa.", err)
 		return
 	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil || resp == nil {
-		m.Reply(ctx, "Gagal mengambil konten, yaa.")
+		m.Fail(ctx, "Gagal mengambil konten, yaa.", err)
 		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		m.Reply(ctx, fmt.Sprintf("Gagal mengambil konten (HTTP %d), yaa.", resp.StatusCode))
+		m.FailText(ctx, "Gagal mengambil konten", fmt.Sprintf("Gagal mengambil konten (HTTP %d), yaa.", resp.StatusCode), message.HTTPStatus(resp.StatusCode))
 		return
 	}
 	if tooLarge(resp.Header.Get("Content-Length")) {
-		m.Reply(ctx, "Ukuran konten terlalu besar, yaa.")
+		m.Fail(ctx, "Ukuran konten terlalu besar, yaa.", nil)
 		return
 	}
 
 	ct, body, err := readFetchBody(resp)
 	if err != nil || len(body) == 0 {
-		m.Reply(ctx, "Konten kosong atau gagal dibaca, yaa.")
+		m.Fail(ctx, "Konten kosong atau gagal dibaca, yaa.", err)
 		return
 	}
 	if int64(len(body)) > maxFetchBytes {
-		m.Reply(ctx, "Ukuran konten terlalu besar, yaa.")
+		m.Fail(ctx, "Ukuran konten terlalu besar, yaa.", nil)
 		return
 	}
 
@@ -373,23 +373,23 @@ func sendFetchedMedia(ctx context.Context, client *clients.Client, m *message.Me
 	switch {
 	case strings.HasPrefix(mediaType, "image/") && imgsafe.Check(body) == nil:
 		if _, err := client.SendImage(ctx, m.From, body, "", m.ID); err != nil {
-			m.Reply(ctx, "Gambar belum bisa dikirim, yaa.")
+			m.Fail(ctx, "Gambar belum bisa dikirim, yaa.", err)
 		}
 	case strings.HasPrefix(mediaType, "video/"):
 		if _, err := client.SendVideo(ctx, m.From, body, false, "", m.ID); err != nil {
-			m.Reply(ctx, "Video belum bisa dikirim, yaa.")
+			m.Fail(ctx, "Video belum bisa dikirim, yaa.", err)
 		}
 	case strings.HasPrefix(mediaType, "audio/"):
 		if _, err := client.SendAudio(ctx, m.From, body, false, m.ID); err != nil {
 			name := filenameFromURL(u, ct)
 			if _, docErr := client.SendDocument(ctx, m.From, body, name, "", m.ID); docErr != nil {
-				m.Reply(ctx, "Audio belum bisa dikirim, yaa.")
+				m.Fail(ctx, "Audio belum bisa dikirim, yaa.", docErr)
 			}
 		}
 	default:
 		name := filenameFromURL(u, ct)
 		if _, err := client.SendDocument(ctx, m.From, body, name, "", m.ID); err != nil {
-			m.Reply(ctx, "Berkas belum bisa dikirim, yaa.")
+			m.Fail(ctx, "Berkas belum bisa dikirim, yaa.", err)
 		}
 	}
 }

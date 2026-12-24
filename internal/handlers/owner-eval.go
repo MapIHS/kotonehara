@@ -73,11 +73,11 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 		}
 	}
 	if query == "" {
-		_, _ = m.Reply(ctx, "Kode Go dibutuhkan, yaa.\n\nContoh:\n> 1 + 1\n> time.Now().Format(time.RFC3339)\n> strings.ToUpper(\"halo\")\n> M.Sender.User")
+		m.Fail(ctx, "Kode Go dibutuhkan, yaa.\n\nContoh:\n> 1 + 1\n> time.Now().Format(time.RFC3339)\n> strings.ToUpper(\"halo\")\n> M.Sender.User", nil)
 		return
 	}
 	if len(query) > ownerEvalMaxQuerySize {
-		_, _ = m.Reply(ctx, "Kode terlalu panjang. Maksimum 64 KiB, yaa.")
+		m.Fail(ctx, "Kode terlalu panjang. Maksimum 64 KiB, yaa.", nil)
 		return
 	}
 
@@ -92,7 +92,7 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 	case <-ctx.Done():
 		return
 	default:
-		_, _ = m.Reply(ctx, "Eval lain masih berjalan. Tunggu sampai selesai, yaa.")
+		m.Fail(ctx, "Eval lain masih berjalan. Tunggu sampai selesai, yaa.", nil)
 		return
 	}
 
@@ -107,11 +107,11 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 	// Full host access is intentional for trusted-owner debugging. Do not
 	// present this interpreter as a sandbox or accept code from other users.
 	if err := i.Use(stdlib.Symbols); err != nil {
-		_, _ = m.Reply(ctx, "Runtime Go belum bisa disiapkan, yaa.")
+		m.Fail(ctx, "Runtime Go belum bisa disiapkan, yaa.", err)
 		return
 	}
 	if err := i.Use(unrestricted.Symbols); err != nil {
-		_, _ = m.Reply(ctx, "Runtime Go belum bisa disiapkan, yaa.")
+		m.Fail(ctx, "Runtime Go belum bisa disiapkan, yaa.", err)
 		return
 	}
 	if err := i.Use(interp.Exports{
@@ -122,7 +122,7 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 			"Cfg":    reflect.ValueOf(cfg),
 		},
 	}); err != nil {
-		_, _ = m.Reply(ctx, "Konteks bot belum bisa disiapkan, yaa.")
+		m.Fail(ctx, "Konteks bot belum bisa disiapkan, yaa.", err)
 		return
 	}
 
@@ -141,7 +141,7 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 		"sync"
 		"time"
 	)`); err != nil {
-		_, _ = m.Reply(ctx, "Package runtime Go belum bisa dimuat, yaa.")
+		m.Fail(ctx, "Package runtime Go belum bisa dimuat, yaa.", err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 	res, err := i.EvalWithContext(evalCtx, query)
 	if evalCtx.Err() != nil {
 		if errors.Is(evalCtx.Err(), context.DeadlineExceeded) {
-			_, _ = m.Reply(ctx, "Evaluasi Go timeout (10 detik), yaa.")
+			m.Fail(ctx, "Evaluasi Go timeout (10 detik), yaa.", nil)
 		}
 		return
 	}
@@ -175,6 +175,7 @@ func ownerEval(ctx context.Context, client *clients.Client, m *message.Message, 
 		parts = append(parts, fmt.Sprintf("Stderr:\n%s", errText))
 	}
 	if err != nil {
+		m.Failed("Evaluasi Go berakhir dengan galat", err)
 		parts = append(parts, fmt.Sprintf("Error:\n%s", err.Error()))
 	} else if res.IsValid() && res.CanInterface() {
 		valStr := formatEvalValue(res.Interface())

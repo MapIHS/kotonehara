@@ -31,7 +31,7 @@ func init() {
 
 func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if cfg.RemoveBGURL == "" {
-		m.Reply(ctx, "Fitur remove background belum dikonfigurasi.")
+		m.Fail(ctx, "Fitur remove background belum dikonfigurasi.", nil)
 		return
 	}
 	quality := strings.TrimSpace(m.Query)
@@ -74,7 +74,7 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 	if m.Media == nil && m.QuotedAlbumID != "" {
 		items := client.AlbumMedia(m.From, m.QuotedAlbumID)
 		if len(items) == 0 {
-			m.Reply(ctx, "Foto di album ini belum tersimpan. Balas salah satu fotonya langsung, yaa.")
+			m.Fail(ctx, "Foto di album ini belum tersimpan. Balas salah satu fotonya langsung, yaa.", nil)
 			return
 		}
 		batchCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -83,20 +83,20 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 			return process(ctx, media, nil)
 		})
 		if total == 0 {
-			m.Reply(ctx, "Album ini tidak berisi foto, yaa.")
+			m.Fail(ctx, "Album ini tidak berisi foto, yaa.", nil)
 		} else if sent == 0 {
-			m.Reply(ctx, "Gagal menghapus background foto album ini, yaa.")
+			m.Fail(ctx, "Gagal menghapus background foto album ini, yaa.", nil)
 		} else if sent < total {
-			m.Reply(ctx, fmt.Sprintf("%d dari %d foto berhasil diproses, yaa.", sent, total))
+			m.FailText(ctx, "Hanya sebagian foto album diproses", fmt.Sprintf("%d dari %d foto berhasil diproses, yaa.", sent, total), nil)
 		}
 		return
 	}
 	if m.Media == nil {
-		m.Reply(ctx, "Gambarnya dibutuhkan, yaa.")
+		m.Fail(ctx, "Gambarnya dibutuhkan, yaa.", nil)
 		return
 	}
 	if err := process(ctx, m.Media, m); err != nil {
-		m.Reply(ctx, "Gagal menghapus background atau mengirim hasilnya, yaa.")
+		m.Fail(ctx, "Gagal menghapus background atau mengirim hasilnya, yaa.", err)
 	}
 }
 

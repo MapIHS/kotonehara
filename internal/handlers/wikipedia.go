@@ -47,7 +47,7 @@ func wikiExcerpt(text string, limit int) string {
 func handleWikipedia(ctx context.Context, m *message.Message, fetch func(context.Context, string) (*api.WikipediaArticle, error)) {
 	target, err := parseWikipediaQuery(m.Query)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Permintaan Wikipedia tidak valid", err.Error(), err)
 		return
 	}
 	workCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -55,11 +55,11 @@ func handleWikipedia(ctx context.Context, m *message.Message, fetch func(context
 	m.Reply(ctx, "Sedang mengambil artikel Wikipedia...")
 	article, err := fetch(workCtx, target)
 	if err != nil {
-		m.Reply(ctx, "Gagal mengambil Wikipedia: "+err.Error())
+		m.FailDetail(ctx, "Gagal mengambil Wikipedia", err)
 		return
 	}
 	if article == nil || strings.TrimSpace(article.Title) == "" {
-		m.Reply(ctx, "Artikel Wikipedia tidak ditemukan.")
+		m.Fail(ctx, "Artikel Wikipedia tidak ditemukan.", nil)
 		return
 	}
 	text := strings.TrimSpace(article.Summary)
@@ -67,7 +67,7 @@ func handleWikipedia(ctx context.Context, m *message.Message, fetch func(context
 		text = strings.TrimSpace(article.Content)
 	}
 	if text == "" {
-		m.Reply(ctx, "Artikel Wikipedia tidak memiliki teks yang dapat dibaca.")
+		m.Fail(ctx, "Artikel Wikipedia tidak memiliki teks yang dapat dibaca.", nil)
 		return
 	}
 	source := target
@@ -86,7 +86,7 @@ func init() {
 		Name: "wiki", As: []string{"wikipedia"}, Tags: "tools", Description: "Cari atau baca Wikipedia: <kata kunci atau url>", IsQuery: true, IsPrefix: true,
 		Exec: func(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 			if strings.TrimSpace(cfg.BASEApiURL) == "" {
-				m.Reply(ctx, "Fitur Wikipedia belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur Wikipedia belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 			ap := api.Shared(cfg.BASEApiURL, 60*time.Second)
@@ -107,7 +107,7 @@ func handleWikipediaInput(ctx context.Context, m *message.Message,
 		return
 	}
 	if query == "" || len([]rune(query)) > 300 {
-		m.Reply(ctx, "Gunakan wiki <kata kunci atau URL>, maksimal 300 karakter. Contoh: wiki kucing anggora")
+		m.Fail(ctx, "Gunakan wiki <kata kunci atau URL>, maksimal 300 karakter. Contoh: wiki kucing anggora", nil)
 		return
 	}
 	workCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -115,11 +115,11 @@ func handleWikipediaInput(ctx context.Context, m *message.Message,
 	m.Reply(ctx, "Sedang mencari di Wikipedia...")
 	result, err := search(workCtx, query)
 	if err != nil {
-		m.Reply(ctx, "Gagal mencari Wikipedia: "+err.Error())
+		m.FailDetail(ctx, "Gagal mencari Wikipedia", err)
 		return
 	}
 	if result == nil || len(result.Results) == 0 {
-		m.Reply(ctx, "Tidak ada artikel Wikipedia yang cocok. Coba kata kunci lain.")
+		m.Fail(ctx, "Tidak ada artikel Wikipedia yang cocok. Coba kata kunci lain.", nil)
 		return
 	}
 	var entries []string
@@ -134,7 +134,7 @@ func handleWikipediaInput(ctx context.Context, m *message.Message,
 		}
 	}
 	if len(entries) == 0 {
-		m.Reply(ctx, "Hasil pencarian Wikipedia tidak memiliki tautan artikel yang valid.")
+		m.Fail(ctx, "Hasil pencarian Wikipedia tidak memiliki tautan artikel yang valid.", nil)
 		return
 	}
 	m.Reply(ctx, "Hasil Wikipedia: "+wikiExcerpt(query, 150)+"\n\n"+strings.Join(entries, "\n\n")+"\n\nUntuk ringkasan artikel, gunakan perintah wiki diikuti salah satu URL di atas.")

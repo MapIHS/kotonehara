@@ -52,7 +52,7 @@ func parseStickerCrop(query string) (sticker.Crop, bool) {
 func stc(ctx context.Context, client *clients.Client, m *message.Message, _ config.Config) {
 	crop, ok := parseStickerCrop(m.Query)
 	if !ok {
-		_, _ = m.Reply(ctx, stickerCropUsage)
+		m.Fail(ctx, stickerCropUsage, nil)
 		return
 	}
 	if m.Media == nil && m.QuotedAlbumID != "" {
@@ -65,7 +65,7 @@ func stc(ctx context.Context, client *clients.Client, m *message.Message, _ conf
 
 	raw, err := client.DownloadMedia(opCtx, m)
 	if err != nil || len(raw) == 0 {
-		_, _ = m.Reply(ctx, mediaErrorText(err, "Gambarnya belum bisa diambil, yaa."))
+		failMedia(ctx, m, err, "Gambarnya belum bisa diambil, yaa.")
 		return
 	}
 
@@ -92,16 +92,16 @@ func stc(ctx context.Context, client *clients.Client, m *message.Message, _ conf
 
 	if isLottie {
 		if crop != sticker.CropDefault {
-			_, _ = m.Reply(ctx, "Crop belum tersedia untuk stiker Lottie, yaa.")
+			m.Fail(ctx, "Crop belum tersedia untuk stiker Lottie, yaa.", nil)
 			return
 		}
 		stc, err := sticker.BuildLottieSticker(raw, m.PushName)
 		if err != nil {
-			_, _ = m.Reply(ctx, fmt.Sprintf("Lottie/WAS belum bisa diedit: %s\n%s", err, sticker.DescribeStickerData(raw, stickerMsg)))
+			m.FailText(ctx, "Lottie/WAS belum bisa diedit", fmt.Sprintf("Lottie/WAS belum bisa diedit: %s\n%s", err, sticker.DescribeStickerData(raw, stickerMsg)), err)
 			return
 		}
 		if _, err := client.SendSticker(opCtx, m.From, stc, true, true, m.ID); err != nil {
-			_, _ = m.Reply(ctx, "Stikernya belum bisa dikirim, yaa.")
+			m.Fail(ctx, "Stikernya belum bisa dikirim, yaa.", err)
 		}
 		return
 	}
@@ -109,28 +109,28 @@ func stc(ctx context.Context, client *clients.Client, m *message.Message, _ conf
 	stc, err := sticker.BuildStickerWithCrop(opCtx, raw, m.PushName, isSticker, isGif, crop)
 	if err != nil {
 		if errors.Is(err, sticker.ErrAnimatedStickerTooLarge) {
-			_, _ = m.Reply(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba potong GIF jadi lebih pendek, yaa.")
+			m.Fail(ctx, "Stiker animasinya masih lebih dari 1 MB. Coba potong GIF jadi lebih pendek, yaa.", nil)
 			return
 		}
 		if stickerMsg != nil && len(stickerMsg.GetPngThumbnail()) > 0 {
 			stc, err = sticker.BuildStickerWithCrop(opCtx, stickerMsg.GetPngThumbnail(), m.PushName, false, false, crop)
 			if err == nil {
 				if _, err := client.SendSticker(opCtx, m.From, stc, false, false, m.ID); err != nil {
-					_, _ = m.Reply(ctx, "Stikernya belum bisa dikirim, yaa.")
+					m.Fail(ctx, "Stikernya belum bisa dikirim, yaa.", err)
 				}
 				return
 			}
 		}
 		if isGif || isAnimated || sticker.IsGIF(raw) {
-			_, _ = m.Reply(ctx, fmt.Sprintf("Sticker animasi/video belum bisa dibuat: %s\n%s", err, sticker.DescribeStickerData(raw, stickerMsg)))
+			m.FailText(ctx, "Sticker animasi/video belum bisa dibuat", fmt.Sprintf("Sticker animasi/video belum bisa dibuat: %s\n%s", err, sticker.DescribeStickerData(raw, stickerMsg)), err)
 			return
 		}
-		_, _ = m.Reply(ctx, fmt.Sprintf("Ada yang salah: %s", err))
+		m.FailDetail(ctx, "Ada yang salah", err)
 		return
 	}
 
 	if _, err := client.SendSticker(opCtx, m.From, stc, false, sticker.IsAnimatedWebP(stc), m.ID); err != nil {
-		_, _ = m.Reply(ctx, "Stikernya belum bisa dikirim, yaa.")
+		m.Fail(ctx, "Stikernya belum bisa dikirim, yaa.", err)
 		return
 	}
 }

@@ -108,12 +108,12 @@ func init() {
 		Name: "pinuser", As: []string{"pinterestuser"}, Tags: "search", Description: "Profil Pinterest: <username atau URL>", IsPrefix: true, IsQuery: true,
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			if strings.TrimSpace(cfg.BASEApiURL) == "" {
-				m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 			result, err := api.Shared(cfg.BASEApiURL, 60*time.Second).PinterestUser(ctx, strings.TrimSpace(m.Query))
 			if err != nil {
-				m.Reply(ctx, "Gagal mengambil profil Pinterest: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengambil profil Pinterest", err)
 				return
 			}
 			m.Reply(ctx, formatPinterestProfile(result))
@@ -124,16 +124,16 @@ func init() {
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 			target, mode, err := parsePixivQuery(m.Query)
 			if err != nil {
-				m.Reply(ctx, err.Error())
+				m.FailText(ctx, "Permintaan profil Pixiv tidak valid", err.Error(), err)
 				return
 			}
 			if strings.TrimSpace(cfg.BASEApiURL) == "" {
-				m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+				m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 				return
 			}
 			result, err := api.Shared(cfg.BASEApiURL, 60*time.Second).PixivUser(ctx, target, mode)
 			if err != nil {
-				m.Reply(ctx, "Gagal mengambil profil Pixiv: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengambil profil Pixiv", err)
 				return
 			}
 			m.Reply(ctx, formatPixivProfile(result, mode))

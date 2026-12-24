@@ -145,7 +145,7 @@ func (p *Parser) Parse(ctx context.Context, mess *events.Message) *Message {
 		quotedAlbumID = ctxInfo.GetStanzaID()
 	}
 
-	return &Message{
+	parsed := &Message{
 		From:           mess.Info.Chat,
 		Sender:         mess.Info.Sender,
 		SenderAlt:      mess.Info.SenderAlt,
@@ -185,9 +185,13 @@ func (p *Parser) Parse(ctx context.Context, mess *events.Message) *Message {
 
 		Msg:         mess,
 		ContextInfo: ctxInfo,
-
-		Reply: func(ctx context.Context, text string, opts ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
-			return p.Client.SendText(ctx, mess.Info.Chat, text, msgID, opts...)
-		},
 	}
+	parsed.Reply = func(ctx context.Context, text string, opts ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
+		resp, err := p.Client.SendText(ctx, mess.Info.Chat, text, msgID, opts...)
+		if err != nil {
+			parsed.Failed("Balasan gagal dikirim", err)
+		}
+		return resp, err
+	}
+	return parsed
 }

@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -231,7 +232,8 @@ func (d *Devices) registerEventHandler(client *whatsmeow.Client, callClient *meo
 			c.RememberViewOnce(d.ctx, v)
 			c.RememberAudioSticker(v)
 			c.RememberAlbumChild(v)
-			if isStale(v.Info.Timestamp, time.Now()) {
+			if now := time.Now(); isStale(v.Info.Timestamp, now) {
+				commands.LogLate(message.ExtractBody(v), cmp.Or(v.Info.PushName, v.Info.Sender.User), now.Sub(v.Info.Timestamp), d.cfg)
 				return
 			}
 			parse := m.Parse(d.ctx, v)

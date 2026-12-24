@@ -62,6 +62,8 @@ type StatusError struct{ Status int }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("comfyui http %d", e.Status) }
 
+func (e *StatusError) LogReason() string { return fmt.Sprintf("HTTP %d", e.Status) }
+
 // requestError names the kind of failure without the address, which would
 // otherwise end up in the logs; the cause stays available to errors.Is.
 type requestError struct {

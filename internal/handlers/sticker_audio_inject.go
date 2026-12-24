@@ -38,15 +38,15 @@ func injectStickerAudio(ctx context.Context, client *clients.Client, m *message.
 	source := message.UnwrapMessage(m.Message).GetDocumentMessage()
 	target := stickerMessage(m.QuotedMsg)
 	if source == nil || target == nil {
-		_, _ = m.Reply(ctx, stickerAudioInjectUsage)
+		m.Fail(ctx, stickerAudioInjectUsage, nil)
 		return
 	}
 	if source.GetFileLength() > maxStickerAudioSourceBytes {
-		_, _ = m.Reply(ctx, "Pilih audio maksimal 16 MiB, yaa.")
+		m.Fail(ctx, "Pilih audio maksimal 16 MiB, yaa.", nil)
 		return
 	}
 	if target.GetIsLottie() || target.GetMimetype() == "application/was" {
-		_, _ = m.Reply(ctx, "Pilih stiker WebP biasa atau animasi, yaa.")
+		m.Fail(ctx, "Pilih stiker WebP biasa atau animasi, yaa.", nil)
 		return
 	}
 
@@ -54,12 +54,12 @@ func injectStickerAudio(ctx context.Context, client *clients.Client, m *message.
 	defer cancel()
 	data, err := client.Download(opCtx, target, clients.MaxMediaBytes)
 	if err != nil || len(data) == 0 {
-		_, _ = m.Reply(ctx, "Stikernya belum bisa diambil, yaa.")
+		m.Fail(ctx, "Stikernya belum bisa diambil, yaa.", err)
 		return
 	}
 	audio, err := client.Download(opCtx, source, maxStickerAudioSourceBytes)
 	if err != nil || len(audio) == 0 || len(audio) > maxStickerAudioSourceBytes {
-		_, _ = m.Reply(ctx, "File audionya belum bisa diambil, yaa.")
+		m.Fail(ctx, "File audionya belum bisa diambil, yaa.", err)
 		return
 	}
 	if sticker.IsAnimatedWebP(data) {
@@ -72,21 +72,21 @@ func injectStickerAudio(ctx context.Context, client *clients.Client, m *message.
 		}
 	}
 	if err != nil {
-		_, _ = m.Reply(ctx, "Stikernya belum bisa disiapkan untuk audio, yaa.")
+		m.Fail(ctx, "Stikernya belum bisa disiapkan untuk audio, yaa.", err)
 		return
 	}
 	duration, err := sticker.AnimationDuration(data)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Durasi animasi stikernya belum bisa dibaca, yaa.")
+		m.Fail(ctx, "Durasi animasi stikernya belum bisa dibaca, yaa.", err)
 		return
 	}
 	opus, err := extractOpusAudio(opCtx, audio, duration)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Audionya belum bisa diproses, yaa.")
+		m.Fail(ctx, "Audionya belum bisa diproses, yaa.", err)
 		return
 	}
 	if _, err := client.SendAudioSticker(opCtx, m.From, data, opus, duration, m.ID); err != nil {
-		_, _ = m.Reply(ctx, "Stiker audio belum bisa dikirim, yaa.")
+		m.Fail(ctx, "Stiker audio belum bisa dikirim, yaa.", err)
 	}
 }
 

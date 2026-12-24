@@ -71,9 +71,15 @@ func lookup(key string) (*Command, bool) {
 }
 
 func CanHandle(body string, cfg config.Config) bool {
+	_, ok := invoked(body, cfg)
+	return ok
+}
+
+// invoked returns the command that body calls, if any.
+func invoked(body string, cfg config.Config) (*Command, bool) {
 	s := strings.TrimSpace(body)
 	if s == "" {
-		return false
+		return nil, false
 	}
 
 	cfgPrefix := strings.TrimSpace(cfg.Prefix)
@@ -89,20 +95,20 @@ func CanHandle(body string, cfg config.Config) bool {
 
 	parts := strings.Fields(name)
 	if len(parts) == 0 {
-		return false
+		return nil, false
 	}
 
 	cmd, ok := lookup(parts[0])
 	if !ok {
-		return false
+		return nil, false
 	}
 	if cmd.IsPrefix && msgPrefix == "" {
-		return false
+		return nil, false
 	}
 	if !cmd.IsPrefix && msgPrefix != "" {
-		return false
+		return nil, false
 	}
-	return true
+	return cmd, true
 }
 
 func groupByTag() map[string][]*Command {

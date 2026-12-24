@@ -10,21 +10,22 @@ import (
 	"github.com/MapIHS/kotonehara/internal/message"
 )
 
-func replyAlbumFailure(ctx context.Context, m *message.Message, err error, fallback string) {
+func replyAlbumFailure(ctx context.Context, m *message.Message, err error, fallback message.Reason) {
 	if err == nil {
 		return
 	}
 	var partial *clients.PartialAlbumError
 	sent, total := 0, 0
-	response := fallback
+	response, reason := string(fallback), fallback
 	if errors.As(err, &partial) && partial.Sent > 0 && partial.Total > partial.Sent {
 		sent, total = partial.Sent, partial.Total
+		reason = "Hanya sebagian media terkirim"
 		response = fmt.Sprintf("%d dari %d media berhasil dikirim, yaa.", sent, total)
 	}
 	// A fixed reason and counters suffice for diagnostics without leaking signed
 	// media URLs, cookies, source response bodies, or raw transport errors.
 	log.Printf("album result: command=%q sent=%d requested=%d reason=%s", m.Command, sent, total, albumFailureReason(err))
-	m.Reply(ctx, response)
+	m.FailText(ctx, reason, response, err)
 }
 
 func albumFailureReason(err error) string {

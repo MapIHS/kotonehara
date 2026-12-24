@@ -41,29 +41,29 @@ func init() {
 			}
 
 			if parseErr != nil {
-				m.Reply(ctx, "JID atau nomor target tidak valid.")
+				m.Fail(ctx, "JID atau nomor target tidak valid.", nil)
 				return
 			}
 			targetJID = identity.Normalize(targetJID)
 			if targetJID.IsEmpty() {
-				m.Reply(ctx, "Balas pesan orangnya, tag, atau masukkan nomornya untuk mendapatkan profile picture.")
+				m.Fail(ctx, "Balas pesan orangnya, tag, atau masukkan nomornya untuk mendapatkan profile picture.", nil)
 				return
 			}
 
 			pp, err := client.WA.GetProfilePictureInfo(ctx, targetJID, &whatsmeow.GetProfilePictureParams{})
 			if err != nil {
-				m.Reply(ctx, "Gagal mendapatkan profile picture (mungkin diprivasi): "+err.Error())
+				m.FailDetail(ctx, "Gagal mendapatkan profile picture (mungkin diprivasi)", err)
 				return
 			}
 
 			buff, err := client.FetchBytes(pp.URL)
 			if err != nil {
-				m.Reply(ctx, "Gagal mengunduh gambar: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengunduh gambar", err)
 				return
 			}
 			_, err = client.SendImage(ctx, m.From, buff, "", m.ID)
 			if err != nil {
-				m.Reply(ctx, "Gagal mengirim gambar: "+err.Error())
+				m.FailDetail(ctx, "Gagal mengirim gambar", err)
 			}
 		},
 	})

@@ -61,12 +61,12 @@ type menfessClient interface {
 
 func handleMenfess(ctx context.Context, client menfessClient, m *message.Message, prefix, action string) {
 	if m.IsGroup {
-		m.Reply(ctx, "Menfess hanya tersedia di chat pribadi bot.")
+		m.Fail(ctx, "Menfess hanya tersedia di chat pribadi bot.", nil)
 		return
 	}
 	service := menfess.Default()
 	if service == nil {
-		m.Reply(ctx, "Menfess belum tersedia.")
+		m.Fail(ctx, "Menfess belum tersedia.", nil)
 		return
 	}
 	if action == "menfess" && strings.TrimSpace(m.Query) == "" {
@@ -77,17 +77,17 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 	defer cancel()
 	id, err := client.ResolveIdentity(workCtx, m.Sender, m.SenderAlt)
 	if err != nil || id.PN.IsEmpty() {
-		m.Reply(ctx, "Identitas nomor WhatsApp belum dapat dikenali. Coba lagi setelah sinkronisasi kontak.")
+		m.Fail(ctx, "Identitas nomor WhatsApp belum dapat dikenali. Coba lagi setelah sinkronisasi kontak.", err)
 		return
 	}
 	actor := id.PN.ToNonAD().String()
 	fail := func(err error) {
 		if menfess.IsRejection(err) {
-			m.Reply(ctx, err.Error())
+			m.FailText(ctx, "Permintaan Menfess ditolak", err.Error(), nil)
 			return
 		}
 		log.Printf("menfess %s: %v", action, err)
-		m.Reply(ctx, "Menfess belum dapat diproses. Coba lagi nanti.")
+		m.Fail(ctx, "Menfess belum dapat diproses. Coba lagi nanti.", err)
 	}
 	// Always send a fresh text message without quotes, mentions, contact cards,
 	// forwarding metadata, or the sender's original ContextInfo.
@@ -103,15 +103,15 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 	case "menfess":
 		target, alias, text, err := parseMenfessInvite(m.Query)
 		if err != nil {
-			m.Reply(ctx, err.Error())
+			m.FailText(ctx, "Permintaan Menfess ditolak", err.Error(), nil)
 			return
 		}
 		if client.BotIdentity().Matches(target) {
-			m.Reply(ctx, "Tujuan Menfess tidak boleh nomor bot.")
+			m.Fail(ctx, "Tujuan Menfess tidak boleh nomor bot.", nil)
 			return
 		}
 		if err := menfess.ValidateAlias(alias); err != nil {
-			m.Reply(ctx, err.Error())
+			m.FailText(ctx, "Permintaan Menfess ditolak", err.Error(), nil)
 			return
 		}
 		session, err := service.Invite(workCtx, actor, target.String(), alias, text)
@@ -119,7 +119,7 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 			if menfess.IsRejection(err) {
 				fail(err)
 			} else if actor == target.String() {
-				m.Reply(ctx, "Nomor tujuan tidak boleh nomor sendiri.")
+				m.Fail(ctx, "Nomor tujuan tidak boleh nomor sendiri.", nil)
 			} else {
 				fail(err)
 			}
@@ -134,7 +134,7 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 			if closeErr != nil {
 				log.Printf("menfess close failed invitation: %v", closeErr)
 			}
-			m.Reply(ctx, "Undangan gagal dikirim. Periksa nomor tujuan lalu coba lagi.")
+			m.Fail(ctx, "Undangan gagal dikirim. Periksa nomor tujuan lalu coba lagi.", err)
 			return
 		}
 		m.Reply(ctx, "Undangan terkirim. Kode: "+session.Code+". Tunggu penerima menyetujui dalam 15 menit.\nBatalkan: "+prefix+"stopmenfess "+session.Code)
@@ -150,17 +150,17 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 			log.Printf("menfess consent notification failed: %v", err)
 		}
 		if deliveryErr != nil {
-			m.Reply(ctx, "Sesi sudah diterima, tetapi pesan awal gagal dikirim. Minta pengirim mengirim ulang dengan command balas.")
+			m.Fail(ctx, "Sesi sudah diterima, tetapi pesan awal gagal dikirim. Minta pengirim mengirim ulang dengan command balas.", deliveryErr)
 			return
 		}
 	case "balas":
 		fields := strings.SplitN(m.Query, "|", 2)
 		if len(fields) != 2 {
-			m.Reply(ctx, "Gunakan "+prefix+"balas <kode> | <pesan>.")
+			m.FailText(ctx, "Format balasan Menfess salah", "Gunakan "+prefix+"balas <kode> | <pesan>.", nil)
 			return
 		}
 		if err := menfess.ValidateText(strings.TrimSpace(fields[1])); err != nil {
-			m.Reply(ctx, err.Error())
+			m.FailText(ctx, "Permintaan Menfess ditolak", err.Error(), nil)
 			return
 		}
 		relay, err := service.Reply(workCtx, actor, fields[0], fields[1])
@@ -169,7 +169,7 @@ func handleMenfess(ctx context.Context, client menfessClient, m *message.Message
 			return
 		}
 		if err := send(relay.To, menfessRelayText(relay, prefix)); err != nil {
-			m.Reply(ctx, "Balasan gagal dikirim. Coba lagi beberapa saat.")
+			m.Fail(ctx, "Balasan gagal dikirim. Coba lagi beberapa saat.", err)
 			return
 		}
 		m.Reply(ctx, "Balasan Menfess terkirim.")

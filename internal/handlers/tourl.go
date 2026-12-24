@@ -30,13 +30,13 @@ type toURLMedia struct {
 
 func toURLCmd(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	if strings.TrimSpace(cfg.BASES3URL) == "" {
-		m.Reply(ctx, "BASES3_URL belum diatur, yaa.")
+		m.Fail(ctx, "BASES3_URL belum diatur, yaa.", nil)
 		return
 	}
 
 	target, ok := pickToURLMedia(m)
 	if !ok {
-		m.Reply(ctx, "Kirim atau balas media dulu, yaa.")
+		m.Fail(ctx, "Kirim atau balas media dulu, yaa.", nil)
 		return
 	}
 
@@ -54,7 +54,7 @@ func toURLCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 		err = &clients.MediaTooLargeError{Limit: s3.MaxFileBytes}
 	}
 	if err != nil || len(data) == 0 {
-		m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
+		failMedia(ctx, m, err, "Media belum bisa diambil, yaa.")
 		return
 	}
 
@@ -62,7 +62,7 @@ func toURLCmd(ctx context.Context, client *clients.Client, m *message.Message, c
 	publicURL, err := s3.New(cfg.BASES3URL, toURLTimeout).Upload(filename, data)
 	if err != nil {
 		log.Printf("tourl: upload gagal: %v", err)
-		m.Reply(ctx, "Media belum bisa diunggah, yaa. Coba lagi nanti.")
+		m.Fail(ctx, "Media belum bisa diunggah, yaa. Coba lagi nanti.", err)
 		return
 	}
 

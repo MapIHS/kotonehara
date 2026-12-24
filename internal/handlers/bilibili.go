@@ -61,7 +61,7 @@ func handleBilibili(ctx context.Context, m *message.Message,
 ) {
 	target, quality, err := parseBilibiliQuery(m.Query)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Permintaan Bilibili tidak valid", err.Error(), err)
 		return
 	}
 	m.Reply(ctx, "Sedang mengambil media Bilibili...")
@@ -69,7 +69,7 @@ func handleBilibili(ctx context.Context, m *message.Message,
 	defer cancel()
 	result, err := fetch(workCtx, target, quality)
 	if err != nil {
-		m.Reply(ctx, "Gagal mengambil Bilibili: "+err.Error())
+		m.FailDetail(ctx, "Gagal mengambil Bilibili", err)
 		return
 	}
 	if result != nil && result.Format == "images" {
@@ -80,7 +80,7 @@ func handleBilibili(ctx context.Context, m *message.Message,
 	}
 	selection, err := bilimedia.Select(result, quality)
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "Tidak ada video Bilibili yang cocok", err.Error(), err)
 		return
 	}
 	if selection.QualityLabel() != quality {
@@ -88,7 +88,7 @@ func handleBilibili(ctx context.Context, m *message.Message,
 	}
 	data, err := prepare(workCtx, selection, result.Headers)
 	if err != nil {
-		m.Reply(ctx, "Gagal menyiapkan video Bilibili: "+err.Error())
+		m.FailDetail(ctx, "Gagal menyiapkan video Bilibili", err)
 		return
 	}
 	title := []rune(result.Title)
@@ -97,7 +97,7 @@ func handleBilibili(ctx context.Context, m *message.Message,
 	}
 	caption := fmt.Sprintf("%s\n%s • %s • Bagian %d", string(title), result.Author.Name, selection.QualityLabel(), result.Page)
 	if err := send(workCtx, data, caption); err != nil {
-		m.Reply(ctx, "Video Bilibili gagal dikirim: "+err.Error())
+		m.FailDetail(ctx, "Video Bilibili gagal dikirim", err)
 	}
 }
 

@@ -65,20 +65,20 @@ func init() {
 
 			data, err := client.DownloadMedia(opCtx, m)
 			if err != nil || len(data) == 0 {
-				m.Reply(ctx, mediaErrorText(err, "Media belum bisa diambil, yaa."))
+				failMedia(ctx, m, err, "Media belum bisa diambil, yaa.")
 				return
 			}
 			audio, err := convertToMP3(opCtx, data)
 			if errors.Is(err, errMP3TooLarge) {
-				m.Reply(ctx, "Hasil MP3 terlalu besar. Coba pakai klip yang lebih pendek, yaa.")
+				m.Fail(ctx, "Hasil MP3 terlalu besar. Coba pakai klip yang lebih pendek, yaa.", err)
 				return
 			}
 			if err != nil {
-				m.Reply(ctx, "Media belum bisa diubah jadi MP3. Pastikan ada audionya, yaa.")
+				m.Fail(ctx, "Media belum bisa diubah jadi MP3. Pastikan ada audionya, yaa.", err)
 				return
 			}
 			if _, err := client.SendAudio(opCtx, m.From, audio, false, m.ID); err != nil {
-				m.Reply(ctx, "MP3-nya belum bisa dikirim, yaa.")
+				m.Fail(ctx, "MP3-nya belum bisa dikirim, yaa.", err)
 			}
 		},
 	})

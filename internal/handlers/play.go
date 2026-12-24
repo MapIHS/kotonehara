@@ -26,7 +26,7 @@ func fmtPlayDuration(seconds float64) string {
 func play(ctx context.Context, client *clients.Client, m *message.Message, cfg config.Config) {
 	query := strings.TrimSpace(m.Query)
 	if query == "" {
-		m.Reply(ctx, "Tulis judul lagu yang mau dicari, yaa.\nContoh: .play Coldplay Yellow")
+		m.Fail(ctx, "Tulis judul lagu yang mau dicari, yaa.\nContoh: .play Coldplay Yellow", nil)
 		return
 	}
 
@@ -37,7 +37,7 @@ func play(ctx context.Context, client *clients.Client, m *message.Message, cfg c
 	// Search YouTube
 	results, err := ap.YoutubeSearch(ctx, query, 1)
 	if err != nil || len(results) == 0 {
-		m.Reply(ctx, "Tidak ditemukan hasil untuk pencarian tersebut.")
+		m.Fail(ctx, "Tidak ditemukan hasil untuk pencarian tersebut.", err)
 		return
 	}
 
@@ -53,7 +53,7 @@ func play(ctx context.Context, client *clients.Client, m *message.Message, cfg c
 	// Download audio
 	audioData, err := ap.YoutubeDownloadFile(ctx, videoURL, "", false)
 	if err != nil {
-		m.Reply(ctx, fmt.Sprintf("Gagal mengunduh audio: %s", err.Error()))
+		m.FailDetail(ctx, "Gagal mengunduh audio", err)
 		return
 	}
 
@@ -61,7 +61,7 @@ func play(ctx context.Context, client *clients.Client, m *message.Message, cfg c
 	defer audioData.Close()
 	info, err := audioData.Stat()
 	if err != nil {
-		m.Reply(ctx, err.Error())
+		m.FailText(ctx, "File audio tidak bisa dibaca", err.Error(), err)
 		return
 	}
 

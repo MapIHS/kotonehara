@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
+	"github.com/MapIHS/kotonehara/internal/message"
 )
 
 // mediaErrorText tells the user when media was refused for its size, and
@@ -19,4 +21,9 @@ func mediaErrorText(err error, fallback string) string {
 		return fmt.Sprintf("Resolusi gambarnya terlalu besar, yaa. Maksimal %d megapiksel.", imgsafe.MaxPixels/1_000_000)
 	}
 	return fallback
+}
+
+// failMedia fails the command because its media could not be used.
+func failMedia(ctx context.Context, m *message.Message, err error, fallback message.Reason) {
+	m.FailText(ctx, fallback, mediaErrorText(err, string(fallback)), err)
 }

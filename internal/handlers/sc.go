@@ -39,9 +39,11 @@ func init() {
 			thumbnail, width, height := sourceCodePreviewThumbnail(client)
 			preview := sourceCodePreviewMessage(thumbnail, m.ID)
 			attachHighQualityPreview(ctx, client, preview, thumbnail, width, height)
-			_, _ = client.WA.SendMessage(ctx, m.From, &waE2E.Message{
+			if _, err := client.WA.SendMessage(ctx, m.From, &waE2E.Message{
 				ExtendedTextMessage: preview,
-			})
+			}); err != nil {
+				m.Failed("Kartu kode sumber gagal dikirim", err)
+			}
 		},
 	})
 }

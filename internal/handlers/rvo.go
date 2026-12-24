@@ -19,12 +19,12 @@ func init() {
 		IsPrefix:    true,
 		Exec: func(ctx context.Context, client *clients.Client, m *message.Message, _ config.Config) {
 			if m.ContextInfo.GetStanzaID() == "" || !m.IsQuotedViewOnce {
-				_, _ = m.Reply(ctx, "Balas media sekali lihat dengan .rvo, yaa.")
+				m.Fail(ctx, "Balas media sekali lihat dengan .rvo, yaa.", nil)
 				return
 			}
 			if _, err := client.SendCachedViewOnceAsNormal(ctx, m.From, m.From, m.ContextInfo.GetStanzaID(), m.ID); err != nil {
 				log.Printf("rvo failed: quote_is_view_once=%t cache_error=%T", m.IsQuotedViewOnce, err)
-				_, _ = m.Reply(ctx, "Media belum bisa diambil, yaa.")
+				m.Fail(ctx, "Media belum bisa diambil, yaa.", err)
 			}
 		},
 	})

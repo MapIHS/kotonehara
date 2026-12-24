@@ -22,12 +22,12 @@ func init() {
 			Name: "tiktok" + kind, As: aliases[kind], Tags: "search", Description: descriptions[kind], IsPrefix: true, IsQuery: kind != "trending",
 			Exec: func(ctx context.Context, _ *clients.Client, m *message.Message, cfg config.Config) {
 				if strings.TrimSpace(cfg.BASEApiURL) == "" {
-					m.Reply(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).")
+					m.Fail(ctx, "Fitur ini belum dikonfigurasi (BASEAPI_URL kosong).", nil)
 					return
 				}
 				query, cursor, err := parseTikTokFeedQuery(m.Query)
 				if err != nil {
-					m.Reply(ctx, err.Error())
+					m.FailText(ctx, "Permintaan TikTok tidak valid", err.Error(), err)
 					return
 				}
 				workCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -41,7 +41,7 @@ func init() {
 					feed, err = ap.TikTokUserFeed(workCtx, query, cursor)
 				case "trending":
 					if cursor != "" {
-						m.Reply(ctx, "Gunakan tttrending [kode negara], contoh tttrending ID.")
+						m.Fail(ctx, "Gunakan tttrending [kode negara], contoh tttrending ID.", nil)
 						return
 					}
 					var items []api.TikTokResult
@@ -49,7 +49,7 @@ func init() {
 					feed = &api.TikTokFeed{Lists: items}
 				}
 				if err != nil {
-					m.Reply(ctx, "Gagal mengambil TikTok: "+err.Error())
+					m.FailDetail(ctx, "Gagal mengambil TikTok", err)
 					return
 				}
 				m.Reply(ctx, formatTikTokFeed(feed, cfg.Prefix+"tt"+kind, query, cfg.Prefix))

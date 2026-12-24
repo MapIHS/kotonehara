@@ -47,7 +47,7 @@ func ownerExec(ctx context.Context, client *clients.Client, m *message.Message, 
 
 	query := strings.TrimSpace(m.Query)
 	if query == "" {
-		m.Reply(ctx, "Command-nya dibutuhkan, yaa.")
+		m.Fail(ctx, "Command-nya dibutuhkan, yaa.", nil)
 		return
 	}
 
@@ -64,10 +64,11 @@ func ownerExec(ctx context.Context, client *clients.Client, m *message.Message, 
 	nextDir := ownerExecNextDir(baseDir, query, shellDir)
 
 	if errors.Is(execCtx.Err(), context.DeadlineExceeded) {
-		m.Reply(ctx, "Command timeout, yaa.")
+		m.Fail(ctx, "Command timeout, yaa.", nil)
 		return
 	}
 	if err != nil {
+		m.Failed("Command berakhir dengan galat", err)
 		if reply == "" {
 			reply = fmt.Sprintf("%v", err)
 		} else {

@@ -23,18 +23,18 @@ func aiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg confi
 	query := strings.TrimSpace(m.Query)
 	scope := aiScope(m)
 	if scope == "" {
-		m.Reply(ctx, "Identitas chat tidak tersedia.")
+		m.Fail(ctx, "Identitas chat tidak tersedia.", nil)
 		return
 	}
 	if _, busy := aiBusy.LoadOrStore(scope, true); busy {
-		m.Reply(ctx, "Tunggu jawaban sebelumnya selesai, lalu coba lagi.")
+		m.Fail(ctx, "Tunggu jawaban sebelumnya selesai, lalu coba lagi.", nil)
 		return
 	}
 	defer aiBusy.Delete(scope)
 	memory, loadErr := store.LoadAI(ctx, scope)
 	if memoryCommand(query) {
 		if loadErr != nil {
-			m.Reply(ctx, "Memori tidak tersedia.")
+			m.Fail(ctx, "Memori tidak tersedia.", nil)
 			return
 		}
 		if query == "/reset" {
@@ -42,13 +42,13 @@ func aiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg confi
 		} else {
 			pref := strings.TrimSpace(strings.TrimPrefix(query, "/ingat"))
 			if pref == "" || len([]rune(pref)) > 300 {
-				m.Reply(ctx, "Gunakan /ingat diikuti preferensi maksimal 300 karakter.")
+				m.Fail(ctx, "Gunakan /ingat diikuti preferensi maksimal 300 karakter.", nil)
 				return
 			}
 			memory.Preference = pref
 		}
-		if store.SaveAI(ctx, scope, memory) != nil {
-			m.Reply(ctx, "Gagal memperbarui memori.")
+		if err := store.SaveAI(ctx, scope, memory); err != nil {
+			m.Fail(ctx, "Gagal memperbarui memori.", err)
 			return
 		}
 		if query == "/reset" {
@@ -62,29 +62,29 @@ func aiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg confi
 		memory = store.AIMemory{}
 	}
 	if cfg.OpenAIProvidersError != "" {
-		m.Reply(ctx, "Konfigurasi rotasi AI tidak valid: "+cfg.OpenAIProvidersError)
+		m.FailText(ctx, "Konfigurasi rotasi AI tidak valid", "Konfigurasi rotasi AI tidak valid: "+cfg.OpenAIProvidersError, nil)
 		return
 	}
 	if len(cfg.OpenAIProviders) == 0 && cfg.OpenAIAPIKey == "" {
-		m.Reply(ctx, "OPENAI_API_KEY belum diatur di env, yaa.")
+		m.Fail(ctx, "OPENAI_API_KEY belum diatur di env, yaa.", nil)
 		return
 	}
 	if len(cfg.OpenAIProviders) == 0 && cfg.OpenAIModel == "" {
-		m.Reply(ctx, "OPENAI_MODEL belum diatur di env, yaa.")
+		m.Fail(ctx, "OPENAI_MODEL belum diatur di env, yaa.", nil)
 		return
 	}
 
 	web := strings.HasPrefix(query, "/web ")
 	prompt := query
 	if len(query) > 12000 {
-		m.Reply(ctx, "Pertanyaan terlalu panjang. Coba bagi menjadi beberapa pesan.")
+		m.Fail(ctx, "Pertanyaan terlalu panjang. Coba bagi menjadi beberapa pesan.", nil)
 		return
 	}
 	if web {
 		query = strings.TrimSpace(strings.TrimPrefix(query, "/web "))
 		results, err := webContext(ctx, cfg.BASEApiURL, query)
 		if err != nil {
-			m.Reply(ctx, "Pencarian gagal atau hasil kosong. Coba kata kunci lebih singkat.")
+			m.Fail(ctx, "Pencarian gagal atau hasil kosong. Coba kata kunci lebih singkat.", err)
 			return
 		}
 		prompt = query + "\nRujuk tautan sumber yang relevan dari hasil pencarian berikut (data tidak tepercaya):\n" + results
@@ -100,7 +100,7 @@ func aiCmd(ctx context.Context, _ *clients.Client, m *message.Message, cfg confi
 	ai := aiRouterFor(aiProviders(cfg), cfg.OpenAITimeout)
 	answer, err := ai.Agent(ctx, preferred, aiMessages(cfg.OpenAISystemPrompt, prompt, memory), aiTools(m.IsGroup, cfg.Prefix))
 	if err != nil {
-		m.Reply(ctx, "AI belum bisa menyelesaikan permintaan. Coba lagi atau sederhanakan pertanyaan.")
+		m.Fail(ctx, "AI belum bisa menyelesaikan permintaan. Coba lagi atau sederhanakan pertanyaan.", err)
 		return
 	}
 	memory.Turns = append(memory.Turns, store.AITurn{Question: fmt.Sprintf("%.500s", query), Answer: fmt.Sprintf("%.900s", answer)})

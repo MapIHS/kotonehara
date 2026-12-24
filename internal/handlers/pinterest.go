@@ -26,7 +26,7 @@ func init() {
 			ap := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			res, err := ap.Pinterest(ctx, m.Query)
 			if err != nil || res == nil {
-				m.Reply(ctx, "Gagal mengunduh media dari Pinterest. Pastikan link valid dan coba lagi.")
+				m.Fail(ctx, "Gagal mengunduh media dari Pinterest. Pastikan link valid dan coba lagi.", err)
 				return
 			}
 
@@ -34,7 +34,7 @@ func init() {
 
 			buff, err := client.FetchBytes(res.URL)
 			if err != nil {
-				m.Reply(ctx, "Gagal mengunduh media.")
+				m.Fail(ctx, "Gagal mengunduh media.", err)
 				return
 			}
 
@@ -59,7 +59,7 @@ func init() {
 			ap := api.Shared(cfg.BASEApiURL, 60*time.Second)
 			res, err := ap.PinterestSearch(ctx, m.Query)
 			if err != nil || res == nil || len(res.Results) == 0 {
-				m.Reply(ctx, "Tidak menemukan hasil atau terjadi kesalahan.")
+				m.Fail(ctx, "Tidak menemukan hasil atau terjadi kesalahan.", err)
 				return
 			}
 
@@ -80,7 +80,7 @@ func init() {
 			}
 
 			if len(albumMedia) == 0 {
-				m.Reply(ctx, "Gagal mengunduh gambar dari hasil pencarian Pinterest.")
+				m.Fail(ctx, "Gagal mengunduh gambar dari hasil pencarian Pinterest.", nil)
 				return
 			}
 

@@ -33,26 +33,26 @@ func callCmd(ctx context.Context, client *clients.Client, m *message.Message, cf
 	_ = cfg
 
 	if client.Calls == nil {
-		_, _ = m.Reply(ctx, "Fitur call belum aktif.")
+		m.Fail(ctx, "Fitur call belum aktif.", nil)
 		return
 	}
 
 	args := strings.Fields(m.Query)
 	target, audioPath := callTargetAndAudio(m, args)
 	if target == "" {
-		_, _ = m.Reply(ctx, "Target call belum ada. Balas pesan orangnya, tag, atau masukkan nomornya. Contoh: .call 628xxxx")
+		m.Fail(ctx, "Target call belum ada. Balas pesan orangnya, tag, atau masukkan nomornya. Contoh: .call 628xxxx", nil)
 		return
 	}
 	normalizedTarget, err := normalizeCallTarget(target)
 	if err != nil {
-		_, _ = m.Reply(ctx, "Target call harus berupa nomor, PN JID, atau LID JID yang valid.")
+		m.Fail(ctx, "Target call harus berupa nomor, PN JID, atau LID JID yang valid.", nil)
 		return
 	}
 	target = normalizedTarget
 
 	source, cleanupSource, hasAudio, err := openCallAudioSourceForMessage(ctx, client, m, audioPath)
 	if err != nil {
-		_, _ = m.Reply(ctx, fmt.Sprintf("Audio belum bisa dipakai: %s", err))
+		m.FailDetail(ctx, "Audio belum bisa dipakai", err)
 		return
 	}
 
@@ -62,7 +62,7 @@ func callCmd(ctx context.Context, client *clients.Client, m *message.Message, cf
 	call, err := client.Calls.Call(callCtx, target)
 	if err != nil {
 		cleanupSource()
-		_, _ = m.Reply(ctx, "Gagal mulai call: "+err.Error())
+		m.FailDetail(ctx, "Gagal mulai call", err)
 		return
 	}
 
