@@ -98,7 +98,7 @@ func TestFetchPrettyPrintStaysSmall(t *testing.T) {
 	if got := textFetchReply(quoted); !strings.HasPrefix(got, "{\n  \"a\"") {
 		t.Errorf("brackets inside text counted as nesting: %.20q", got)
 	}
-	if got := textFetchReply([]byte(`{"b":[1,2],"a":"x"}`)); got != "{\n  \"a\": \"x\",\n  \"b\": [\n    1,\n    2\n  ]\n}" {
+	if got := textFetchReply([]byte(`{"b":[1,2],"a":"x"}`)); got != "{\n  \"b\": [\n    1,\n    2\n  ],\n  \"a\": \"x\"\n}" {
 		t.Errorf("normal JSON changed: %q", got)
 	}
 }
@@ -151,10 +151,19 @@ func TestFetchSendsHugeImageAsDocument(t *testing.T) {
 // fetchFrom runs .fetch on url with every connection made by dial.
 func fetchFrom(t *testing.T, url string, dial func(context.Context, string, string) (net.Conn, error)) (*message.Message, []string) {
 	t.Helper()
+	return fetchAs(t, false, url, 0, dial)
+}
+
+// fetchAs is fetchFrom for a given sender. timeout is the time limit of the
+// client that all commands share; 0 means none.
+func fetchAs(t *testing.T, owner bool, url string, timeout time.Duration, dial func(context.Context, string, string) (net.Conn, error)) (*message.Message, []string) {
+	t.Helper()
 	var replies []string
 	m := handlerMessage(url, &replies)
-	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true}
-	fetchCmd(context.Background(), &clients.Client{HTTP: &http.Client{Transport: transport}}, m, config.Config{})
+	m.IsOwner = owner
+	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true, ResponseHeaderTimeout: timeout}
+	shared := &http.Client{Transport: transport, Timeout: timeout}
+	fetchCmd(context.Background(), &clients.Client{HTTP: shared}, m, config.Config{})
 	return m, replies
 }
 
@@ -232,5 +241,142 @@ func TestFetchRefusesLargeContentWithoutDownloadingIt(t *testing.T) {
 	// What the system buffers before the connection closes does not count.
 	if got := sent.Load(); got > maxFetchBytes/4 {
 		t.Errorf("the server sent %d MB of a file that is refused", got>>20)
+	}
+}
+
+const (
+	testHararest    = "http://203.0.113.1"
+	testHararestKey = "0123456789abcdef0123456789abcdef"
+)
+
+func setHararest(t *testing.T) {
+	t.Helper()
+	t.Setenv("BASEAPI_URL", testHararest+"/")
+	t.Setenv("HARAREST_API_KEY", testHararestKey)
+}
+
+// Anyone who gets the key sent for them can use the whole API for free.
+func TestFetchSendsTheHararestKeyOnlyForTheOwner(t *testing.T) {
+	setHararest(t)
+	for name, tc := range map[string]struct {
+		owner bool
+		url   string
+		want  bool
+	}{
+		"owner":                      {true, testHararest + "/api/brave/search?q=a", true},
+		"someone else":               {false, testHararest + "/api/brave/search?q=a", false},
+		"owner on another site":      {true, "http://203.0.113.2/api/brave/search?q=a", false},
+		"owner on another port":      {true, testHararest + ":8080/api/brave/search?q=a", false},
+		"owner sent to the API":      {true, "http://203.0.113.2/to-api", false},
+		"owner sent away by the API": {true, testHararest + "/to-other-site", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			last := make(chan bool, 4)
+			_, replies := fetchAs(t, tc.owner, tc.url, 0, fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/to-api":
+					http.Redirect(w, r, testHararest+"/api/x", http.StatusFound)
+					return
+				case "/to-other-site":
+					http.Redirect(w, r, "http://203.0.113.2/x", http.StatusFound)
+					return
+				}
+				last <- r.Header.Get("X-API-Key") == testHararestKey
+				w.Header().Set("Content-Type", "text/plain")
+				_, _ = io.WriteString(w, "ok")
+			}))
+			if len(replies) != 1 || replies[0] != "ok" {
+				t.Fatalf("replies = %q, want ok", replies)
+			}
+			if got := <-last; got != tc.want {
+				t.Errorf("key sent = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchShowsTheHararestErrorToTheOwner(t *testing.T) {
+	setHararest(t)
+	const short = "Gagal mengambil konten (HTTP 400), yaa."
+	for name, tc := range map[string]struct {
+		owner             bool
+		url, ctype, reply string
+	}{
+		"owner":                 {true, testHararest + "/api/x", "application/json", short + "\n\n{\n  \"message\": \"q wajib diisi\"\n}"},
+		"owner, not text":       {true, testHararest + "/api/x", "application/octet-stream", short},
+		"someone else":          {false, testHararest + "/api/x", "application/json", short},
+		"owner on another site": {true, "http://203.0.113.2/x", "application/json", short},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, replies := fetchAs(t, tc.owner, tc.url, 0, fetchServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tc.ctype)
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"message":"q wajib diisi"}`)
+			}))
+			if len(replies) != 1 || replies[0] != tc.reply {
+				t.Errorf("replies = %q, want %q", replies, tc.reply)
+			}
+			if got, want := m.Failure(), "Gagal mengambil konten (HTTP 400)"; got != want {
+				t.Errorf("Failure() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Some endpoints take longer than the shared client waits. Giving up early
+// would report a working endpoint as broken.
+func TestFetchWaitsForSlowHararestEndpoints(t *testing.T) {
+	setHararest(t)
+	const timeout = 100 * time.Millisecond
+	_, replies := fetchAs(t, true, testHararest+"/api/x", timeout, fetchServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(3 * timeout)
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = io.WriteString(w, "ok")
+	}))
+	if len(replies) != 1 || replies[0] != "ok" {
+		t.Errorf("replies = %q, want ok", replies)
+	}
+}
+
+func TestFetchKeepsHararestRedirectsOffLocalAddresses(t *testing.T) {
+	setHararest(t)
+	var requests atomic.Int64
+	_, replies := fetchAs(t, true, testHararest+"/api/x", 0, fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Redirect(w, r, "http://127.0.0.1/admin", http.StatusFound)
+	}))
+	if want := "Gagal mengambil konten, yaa."; len(replies) != 1 || replies[0] != want {
+		t.Errorf("replies = %q, want %q", replies, want)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("%d requests, want 1", got)
+	}
+}
+
+// Links and long IDs must survive, or the answer of an API cannot be checked.
+func TestFetchShowsJSONUnchanged(t *testing.T) {
+	const body = `{"url":"https://a.test/?x=1&y=<2>","id":7318517012345678901,"a":[1.50,"é"]}` + "\n"
+	const want = "{\n  \"url\": \"https://a.test/?x=1&y=<2>\",\n  \"id\": 7318517012345678901,\n  \"a\": [\n    1.50,\n    \"é\"\n  ]\n}"
+	if got := textFetchReply([]byte(body)); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	const broken = `{"a":1`
+	if got := textFetchReply([]byte(broken)); got != broken {
+		t.Errorf("broken JSON became %q", got)
+	}
+}
+
+func TestFetchAcceptsSpacesInTheSearch(t *testing.T) {
+	got := make(chan string, 1)
+	_, replies := fetchFrom(t, "http://203.0.113.1/api/search?q=kucing lucu&lang=id", fetchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		got <- r.URL.Query().Get("q")
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = io.WriteString(w, "ok")
+	}))
+	if len(replies) != 1 || replies[0] != "ok" {
+		t.Fatalf("replies = %q, want ok", replies)
+	}
+	if q := <-got; q != "kucing lucu" {
+		t.Errorf("q = %q", q)
 	}
 }

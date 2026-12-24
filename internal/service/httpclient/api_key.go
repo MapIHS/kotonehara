@@ -9,9 +9,17 @@ import (
 
 // WithHararestKey makes c send HARAREST_API_KEY as X-API-Key to the
 // BASEAPI_URL origin. Use it only for clients dedicated to Hararest: New's
-// plain *http.Transport is what .fetch relies on to pin public addresses.
+// plain *http.Transport is what .fetch relies on to pin public addresses, so
+// .fetch adds the key after pinning.
 func WithHararestKey(c *Client) *Client {
 	return WithAPIKey(c, os.Getenv("BASEAPI_URL"), os.Getenv("HARAREST_API_KEY"))
+}
+
+// IsHararest reports whether u is on the Hararest API: the same scheme, host,
+// and port as BASEAPI_URL, where WithHararestKey sends the key.
+func IsHararest(u *url.URL) bool {
+	base, err := url.Parse(strings.TrimSpace(os.Getenv("BASEAPI_URL")))
+	return err == nil && base.Host != "" && sameOrigin(u, base)
 }
 
 // WithAPIKey makes c send key as X-API-Key to the origin of baseURL and to no
@@ -31,9 +39,9 @@ func WithHeaders(c *Client, baseURL string, headers map[string]string) *Client {
 // Clients also reach other hosts (third-party media, presigned storage URLs),
 // and each redirect hop passes through RoundTrip again, so they never follow.
 type originHeaderTransport struct {
-	base         http.RoundTripper
-	scheme, host string
-	headers      map[string]string
+	base    http.RoundTripper
+	origin  *url.URL
+	headers map[string]string
 }
 
 func withHeaders(base http.RoundTripper, baseURL string, headers map[string]string) http.RoundTripper {
@@ -47,7 +55,7 @@ func withHeaders(base http.RoundTripper, baseURL string, headers map[string]stri
 			return base
 		}
 	}
-	return &originHeaderTransport{base: base, scheme: u.Scheme, host: originHost(u), headers: trimmed}
+	return &originHeaderTransport{base: base, origin: u, headers: trimmed}
 }
 
 // originHost lowercases the host and drops the scheme's default port.
@@ -60,9 +68,11 @@ func originHost(u *url.URL) string {
 	return host + ":" + port
 }
 
-func (t *originHeaderTransport) matches(u *url.URL) bool {
-	return strings.EqualFold(u.Scheme, t.scheme) && originHost(u) == t.host
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && originHost(a) == originHost(b)
 }
+
+func (t *originHeaderTransport) matches(u *url.URL) bool { return sameOrigin(u, t.origin) }
 
 func (t *originHeaderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !t.matches(req.URL) {
