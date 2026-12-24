@@ -13,32 +13,38 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/message"
 	"github.com/MapIHS/kotonehara/internal/quota"
+	"github.com/MapIHS/kotonehara/internal/service/comfyui"
 	"github.com/MapIHS/kotonehara/internal/service/openai"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 )
 
+var testModels = []comfyui.Model{
+	{Name: "realistis", Description: "foto dan gambar umum", PromptStyle: "kalimat"},
+	{Name: "anime", Description: "ilustrasi anime", PromptStyle: "tag"},
+}
+
 func TestParseImageRequest(t *testing.T) {
+	long := strings.Repeat("é", 1000)
 	for query, want := range map[string]imageRequest{
-		"kucing oranye":                         {"kucing oranye", 1024, 1024},
-		"kucing oranye --tinggi":                {"kucing oranye", 832, 1216},
-		"--LEBAR sawah  saat\nsenja":            {"sawah saat senja", 1216, 832},
-		"sawah —lebar":                          {"sawah", 1216, 832}, // phones turn -- into a dash
-		"kucing — lucu —sekali":                 {"kucing — lucu —sekali", 1024, 1024},
-		strings.Repeat("é", 1000):               {strings.Repeat("é", 1000), 1024, 1024},
-		strings.Repeat("a", 1000) + " --tinggi": {strings.Repeat("a", 1000), 832, 1216},
+		"kucing oranye":              {"kucing oranye", "", 1024, 1024},
+		"kucing oranye --tinggi":     {"kucing oranye", "", 832, 1216},
+		"--LEBAR sawah  saat\nsenja": {"sawah saat senja", "", 1216, 832},
+		"kucing --Anime --tinggi":    {"kucing", "anime", 832, 1216},
+		"kucing --hd":                {"kucing", "hd", 1024, 1024}, // rejected once the model list is known
+		// Phones turn -- into a dash, which is also plain punctuation.
+		"sawah —lebar —anime":   {"sawah", "anime", 1216, 832},
+		"kucing — lucu —sekali": {"kucing — lucu —sekali", "", 1024, 1024},
+		long + " --tinggi":      {long, "", 832, 1216},
 	} {
-		if got, problem := parseImageRequest(query); problem != "" || got != want {
+		if got, problem := parseImageRequest(query, testModels); problem != "" || got != want {
 			t.Errorf("%.40q = %+v, %q", query, got, problem)
 		}
 	}
 	for query, want := range map[string]string{
-		"--tinggi":                "--lebar",
-		"   ":                     "--lebar",
-		"kucing --hd":             "--hd",
-		strings.Repeat("a", 1001): "1000",
+		"--tinggi": "--lebar", "   ": "--lebar", "kucing --": "--lebar", strings.Repeat("a", 1001): "1000",
 	} {
-		if got, problem := parseImageRequest(query); !strings.Contains(problem, want) || got != (imageRequest{}) {
+		if got, problem := parseImageRequest(query, testModels); !strings.Contains(problem, want) || got != (imageRequest{}) {
 			t.Errorf("%.40q = %+v, %q; want a problem naming %q", query, got, problem, want)
 		}
 	}
@@ -49,6 +55,7 @@ func TestPromptVerdict(t *testing.T) {
 	for answer, want := range map[string]error{
 		"AMAN": nil, " aman.\n": nil,
 		"TOLAK": errPromptRefused, "tolak.": errPromptRefused,
+		"<think>bisa AMAN</think>\n\nTOLAK": errPromptRefused,
 	} {
 		err := checkImagePrompt(t.Context(), func(_ context.Context, messages []openai.Message) (string, error) {
 			var data map[string]string
@@ -58,23 +65,26 @@ func TestPromptVerdict(t *testing.T) {
 			if err := json.Unmarshal([]byte(messages[1].Content), &data); err != nil || data["prompt"] != prompt {
 				t.Fatalf("prompt not sent as JSON data: %q", messages[1].Content)
 			}
+			if _, ok := data["tag"]; ok {
+				t.Fatal("empty tags were sent")
+			}
 			if strings.Contains(messages[0].Content, prompt) {
 				t.Fatal("prompt leaked into the instructions")
 			}
 			return answer, nil
-		}, prompt)
+		}, prompt, "")
 		if !errors.Is(err, want) || (want == nil) != (err == nil) {
 			t.Errorf("answer %q: err = %v, want %v", answer, err, want)
 		}
 	}
-	for _, answer := range []string{"", "AMAN atau TOLAK", "Prompt ini AMAN", "TIDAK AMAN", "ok"} {
-		err := checkImagePrompt(t.Context(), func(context.Context, []openai.Message) (string, error) { return answer, nil }, prompt)
+	for _, answer := range []string{"", "AMAN atau TOLAK", "Prompt ini AMAN", "TIDAK AMAN", "ok", "<think>AMAN"} {
+		err := checkImagePrompt(t.Context(), func(context.Context, []openai.Message) (string, error) { return answer, nil }, prompt, "")
 		if err == nil || errors.Is(err, errPromptRefused) {
 			t.Errorf("unclear answer %q: err = %v, want a checker failure", answer, err)
 		}
 	}
 	down := errors.New("AI mati")
-	if err := checkImagePrompt(t.Context(), func(context.Context, []openai.Message) (string, error) { return "AMAN", down }, prompt); !errors.Is(err, down) {
+	if err := checkImagePrompt(t.Context(), func(context.Context, []openai.Message) (string, error) { return "AMAN", down }, prompt, ""); !errors.Is(err, down) {
 		t.Errorf("err = %v, want the AI error", err)
 	}
 }
@@ -86,6 +96,8 @@ type imageRun struct {
 	replies []string
 	caption string
 	used    int
+	request comfyui.Request
+	checked [2]string
 }
 
 func newImageRun() *imageRun {
@@ -96,9 +108,20 @@ func newImageRun() *imageRun {
 			r.steps = append(r.steps, "jatah")
 			return quota.ImageAllowance{Used: r.used, Limit: 3}, nil
 		},
-		check: func(context.Context, string) error { r.steps = append(r.steps, "periksa"); return nil },
-		generate: func(context.Context, imageRequest) ([]byte, error) {
+		models: func(context.Context) ([]comfyui.Model, error) { return testModels, nil },
+		chosen: func(context.Context, *message.Message) (string, error) { return "", nil },
+		tags: func(_ context.Context, prompt string) (string, error) {
+			r.steps = append(r.steps, "tag")
+			return "1cat, " + prompt, nil
+		},
+		check: func(_ context.Context, prompt, tags string) error {
+			r.steps = append(r.steps, "periksa")
+			r.checked = [2]string{prompt, tags}
+			return nil
+		},
+		generate: func(_ context.Context, request comfyui.Request) ([]byte, error) {
 			r.steps = append(r.steps, "generate")
+			r.request = request
 			return []byte("png"), nil
 		},
 		send: func(_ context.Context, _ *message.Message, image []byte, caption string) error {
@@ -144,7 +167,7 @@ func TestImageStepsAndAllowance(t *testing.T) {
 	if len(r.replies) != 1 || !strings.Contains(r.replies[0], "sedang dibuat") {
 		t.Fatalf("replies = %q", r.replies)
 	}
-	if !strings.Contains(r.caption, "2 dari 3") {
+	if r.caption != "Model: realistis\nSisa jatah gambar hari ini: 2 dari 3" {
 		t.Fatalf("caption = %q", r.caption)
 	}
 
@@ -158,7 +181,7 @@ func TestImageStepsAndAllowance(t *testing.T) {
 	owner := r.message("222", "kucing")
 	owner.IsOwner = true
 	r.service.run(t.Context(), owner)
-	if got := strings.Join(r.steps, ","); got != "periksa,generate,kirim png" || r.caption != "" {
+	if got := strings.Join(r.steps, ","); got != "periksa,generate,kirim png" || r.caption != "Model: realistis" {
 		t.Fatalf("owner: steps = %s, caption = %q", got, r.caption)
 	}
 }
@@ -175,14 +198,17 @@ func TestImageFailuresAreNotCounted(t *testing.T) {
 				return quota.ImageAllowance{Limit: 3}, broken
 			}
 		}, "", "tidak bisa dicek"},
+		"pilihan": {func(s *imageService) {
+			s.chosen = func(context.Context, *message.Message) (string, error) { return "", broken }
+		}, "", "tidak bisa dibaca"},
 		"ditolak": {func(s *imageService) {
-			s.check = func(context.Context, string) error { return errPromptRefused }
+			s.check = func(context.Context, string, string) error { return errPromptRefused }
 		}, "jatah", "tidak bisa dibuatkan"},
 		"pemeriksa": {func(s *imageService) {
-			s.check = func(context.Context, string) error { return broken }
+			s.check = func(context.Context, string, string) error { return broken }
 		}, "jatah", "Pemeriksa"},
 		"generate": {func(s *imageService) {
-			s.generate = func(context.Context, imageRequest) ([]byte, error) { return nil, broken }
+			s.generate = func(context.Context, comfyui.Request) ([]byte, error) { return nil, broken }
 		}, "jatah,periksa", "gagal"},
 		"kirim": {func(s *imageService) {
 			s.send = func(context.Context, *message.Message, []byte, string) error { return broken }
@@ -210,7 +236,7 @@ func TestImageOneRequestPerPerson(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newImageRun()
 		release := make(chan struct{})
-		r.service.generate = func(context.Context, imageRequest) ([]byte, error) { <-release; return []byte("png"), nil }
+		r.service.generate = func(context.Context, comfyui.Request) ([]byte, error) { <-release; return []byte("png"), nil }
 		go r.service.run(t.Context(), r.message("111", "kucing"))
 		synctest.Wait()
 
@@ -247,7 +273,7 @@ func TestImageQueueIsBounded(t *testing.T) {
 func TestImageShutdownTellsUser(t *testing.T) {
 	r := newImageRun()
 	ctx, cancel := context.WithCancel(t.Context())
-	r.service.generate = func(ctx context.Context, _ imageRequest) ([]byte, error) { cancel(); return nil, ctx.Err() }
+	r.service.generate = func(ctx context.Context, _ comfyui.Request) ([]byte, error) { cancel(); return nil, ctx.Err() }
 	r.service.run(ctx, r.message("111", "kucing"))
 	if !strings.Contains(r.lastReply(), "restart") || r.used != 0 {
 		t.Fatalf("reply = %q, counted %d", r.lastReply(), r.used)
@@ -271,7 +297,7 @@ func TestImageCountedEvenWhenShutdownFollows(t *testing.T) {
 func TestImageGivesUpAfterFiveMinutes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newImageRun()
-		r.service.generate = func(ctx context.Context, _ imageRequest) ([]byte, error) { <-ctx.Done(); return nil, ctx.Err() }
+		r.service.generate = func(ctx context.Context, _ comfyui.Request) ([]byte, error) { <-ctx.Done(); return nil, ctx.Err() }
 		start := time.Now()
 		r.service.run(t.Context(), r.message("111", "kucing"))
 		if waited := time.Since(start); waited != 5*time.Minute || !strings.Contains(r.lastReply(), "gagal") {

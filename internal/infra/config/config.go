@@ -30,6 +30,7 @@ type Config struct {
 	BASES3URL            string
 	RemoveBGURL          string
 	ComfyUIURL           string
+	ComfyUIModelsURL     string
 	ComfyUITokenID       string
 	ComfyUITokenSecret   string
 	TelegramBotToken     string
@@ -128,6 +129,7 @@ func Load() Config {
 		BASES3URL:            bases3url,
 		RemoveBGURL:          removeBGURL,
 		ComfyUIURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("COMFYUI_URL")), "/"),
+		ComfyUIModelsURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("COMFYUI_MODELS_URL")), "/"),
 		ComfyUITokenID:       strings.TrimSpace(os.Getenv("COMFYUI_TOKEN_ID")),
 		ComfyUITokenSecret:   strings.TrimSpace(os.Getenv("COMFYUI_TOKEN_SECRET")),
 		TelegramBotToken:     telegramBotToken,

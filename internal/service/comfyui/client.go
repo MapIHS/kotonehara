@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,14 +19,41 @@ import (
 
 const (
 	maxImageBytes = 16 << 20
+	maxListBytes  = 64 << 10
 	maxRedirects  = 10
 )
 
-var pngMagic = []byte("\x89PNG\r\n\x1a\n")
+var (
+	pngMagic = []byte("\x89PNG\r\n\x1a\n")
+	// Model names become command options, so they start with a letter: a
+	// number picks from the list.
+	modelName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`)
 
-// Client sends the Modal proxy token to the origin of its base URL only.
+	ErrNoModelList = errors.New("comfyui: no model list address")
+)
+
+// StyleTags marks a model that expects English tags instead of sentences.
+const StyleTags = "tag"
+
+// Model is one entry of the API's catalog.
+type Model struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	PromptStyle string `json:"prompt_style"`
+}
+
+// Request describes one image. An empty Model means the API's default.
+type Request struct {
+	Model  string `json:"model,omitempty"`
+	Prompt string `json:"prompt"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// Client sends the Modal proxy token to the origins of its two addresses only.
 type Client struct {
 	endpoint string
+	models   string
 	http     *http.Client
 }
 
@@ -59,11 +87,12 @@ func newRequestError(err error) error {
 	return &requestError{kind: kind, cause: err}
 }
 
-// New returns a client whose timeout covers one whole Generate call.
-func New(baseURL, tokenID, tokenSecret string, timeout time.Duration) *Client {
-	base := httpclient.WithHeaders(httpclient.New(baseURL, timeout), baseURL, map[string]string{
-		"Modal-Key": tokenID, "Modal-Secret": tokenSecret,
-	})
+// New returns a client whose timeout covers one whole Generate call. Modal
+// serves the model list on a host of its own; modelsURL may be empty.
+func New(baseURL, modelsURL, tokenID, tokenSecret string, timeout time.Duration) *Client {
+	token := map[string]string{"Modal-Key": tokenID, "Modal-Secret": tokenSecret}
+	base := httpclient.WithHeaders(httpclient.New(baseURL, timeout), baseURL, token)
+	httpclient.WithHeaders(base, modelsURL, token)
 	// After 150 seconds Modal answers 303 to a result URL on the same host,
 	// which blocks until the image is ready and may redirect again.
 	base.HTTP.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -73,13 +102,13 @@ func New(baseURL, tokenID, tokenSecret string, timeout time.Duration) *Client {
 		}
 		return nil
 	}
-	return &Client{endpoint: base.BaseURL, http: base.HTTP}
+	return &Client{endpoint: base.BaseURL, models: strings.TrimRight(modelsURL, "/"), http: base.HTTP}
 }
 
 // Generate returns a PNG. It is not retried: a repeated request would pay for
 // a second image.
-func (c *Client) Generate(ctx context.Context, prompt string, width, height int) ([]byte, error) {
-	payload, err := json.Marshal(map[string]any{"prompt": prompt, "width": width, "height": height})
+func (c *Client) Generate(ctx context.Context, image Request) ([]byte, error) {
+	payload, err := json.Marshal(image)
 	if err != nil {
 		return nil, err
 	}
@@ -88,6 +117,47 @@ func (c *Client) Generate(ctx context.Context, prompt string, width, height int)
 		return nil, newRequestError(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	data, err := c.read(req, maxImageBytes)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.HasPrefix(data, pngMagic) {
+		return nil, errors.New("comfyui: answer is not a PNG")
+	}
+	return data, nil
+}
+
+// Models returns the catalog; the first entry is the API's default model.
+func (c *Client) Models(ctx context.Context) ([]Model, error) {
+	if c.models == "" {
+		return nil, ErrNoModelList
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.models, nil)
+	if err != nil {
+		return nil, newRequestError(err)
+	}
+	data, err := c.read(req, maxListBytes)
+	if err != nil {
+		return nil, err
+	}
+	var list struct{ Models []Model }
+	if err := json.Unmarshal(data, &list); err != nil {
+		return nil, errors.New("comfyui: unreadable model list")
+	}
+	if len(list.Models) == 0 {
+		return nil, errors.New("comfyui: empty model list")
+	}
+	seen := map[string]bool{}
+	for _, model := range list.Models {
+		if !modelName.MatchString(model.Name) || seen[model.Name] {
+			return nil, errors.New("comfyui: unusable model name in the list")
+		}
+		seen[model.Name] = true
+	}
+	return list.Models, nil
+}
+
+func (c *Client) read(req *http.Request, limit int64) ([]byte, error) {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, newRequestError(err)
@@ -96,15 +166,12 @@ func (c *Client) Generate(ctx context.Context, prompt string, width, height int)
 	if resp.StatusCode != http.StatusOK {
 		return nil, &StatusError{Status: resp.StatusCode}
 	}
-	image, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, newRequestError(err)
 	}
-	if len(image) > maxImageBytes {
-		return nil, errors.New("comfyui: image exceeds the size limit")
+	if int64(len(data)) > limit {
+		return nil, errors.New("comfyui: answer exceeds the size limit")
 	}
-	if !bytes.HasPrefix(image, pngMagic) {
-		return nil, errors.New("comfyui: answer is not a PNG")
-	}
-	return image, nil
+	return data, nil
 }
