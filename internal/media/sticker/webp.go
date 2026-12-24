@@ -83,6 +83,9 @@ func (crop Crop) ScaleFilter() string {
 }
 
 func videoToWebP(ctx context.Context, data, exif []byte, animatedWebP bool, crop Crop) ([]byte, error) {
+	if err := imgsafe.Check(data); err != nil {
+		return nil, err
+	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		return nil, errors.New("ffmpeg belum terpasang")
 	}
@@ -101,9 +104,6 @@ func videoToWebP(ctx context.Context, data, exif []byte, animatedWebP bool, crop
 	}
 
 	if animatedWebP {
-		if err := imgsafe.Check(data); err != nil {
-			return nil, err
-		}
 		gifFile := filepath.Join(dir, "frames.gif")
 		if err := exec.CommandContext(ctx, "magick", inFile, "-coalesce", gifFile).Run(); err != nil {
 			if ctx.Err() != nil {
