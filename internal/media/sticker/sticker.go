@@ -41,7 +41,7 @@ func BuildStickerWithCrop(ctx context.Context, data []byte, author string, isSti
 	}
 
 	if isVideo || animatedWebP || IsGIF(data) {
-		return videoToWebP(ctx, data, exif, animatedWebP, crop)
+		return videoToWebP(ctx, data, exif, crop)
 	}
 	webp, err := toWebP512(data, crop)
 	if err != nil {

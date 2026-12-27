@@ -17,8 +17,7 @@ func TestStickerRejectsHugeCanvas(t *testing.T) {
 	if !IsAnimatedWebP(bomb) {
 		t.Fatal("fixture is not an animated WebP")
 	}
-	// ImageMagick decodes these, so the check has to come before it.
-	if _, err := videoToWebP(context.Background(), bomb, nil, true, CropDefault); !errors.Is(err, imgsafe.ErrTooLarge) {
+	if _, err := videoToWebP(context.Background(), bomb, nil, CropDefault); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("animated WebP: %v", err)
 	}
 }
