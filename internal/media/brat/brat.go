@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"log"
 	"math"
 	"strings"
 	"sync"
@@ -67,9 +68,11 @@ func Render(opts Options) ([]byte, error) {
 
 	// Try using ImageMagick (Pango) to render emojis properly.
 	// If ImageMagick is missing or fails, fallback to native Go rendering (no emoji support).
-	if out, err := renderWithMagick(layout.lines, fontSize); err == nil && len(out) > 0 {
+	out, err := renderWithMagick(layout.lines, fontSize)
+	if err == nil && len(out) > 0 {
 		return out, nil
 	}
+	log.Printf("brat: ImageMagick gagal, stiker dibuat tanpa emoji: %v", err)
 
 	img := image.NewRGBA(image.Rect(0, 0, canvasSize, canvasSize))
 	draw.Draw(img, img.Bounds(), image.NewUniform(backgroundColor), image.Point{}, draw.Src)
@@ -85,11 +88,11 @@ func Render(opts Options) ([]byte, error) {
 	blurred := image.NewRGBA(img.Bounds())
 	xdraw.BiLinear.Scale(blurred, blurred.Bounds(), small, small.Bounds(), xdraw.Src, nil)
 
-	var out bytes.Buffer
-	if err := png.Encode(&out, blurred); err != nil {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, blurred); err != nil {
 		return nil, err
 	}
-	return out.Bytes(), nil
+	return encoded.Bytes(), nil
 }
 
 func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
