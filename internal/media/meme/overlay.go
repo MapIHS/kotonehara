@@ -16,19 +16,12 @@ import (
 )
 
 // RenderOverlay creates a 512x512 transparent PNG with meme text.
-func RenderOverlay(opts Options) ([]byte, error) {
+func RenderOverlay(ctx context.Context, opts Options) ([]byte, error) {
 	dst := image.NewRGBA(image.Rect(0, 0, 512, 512))
 	draw.Draw(dst, dst.Bounds(), image.Transparent, image.Point{}, draw.Src)
 
-	if text := normalizeMemeText(opts.TopText); text != "" {
-		if err := drawMemeText(dst, text, true); err != nil {
-			return nil, err
-		}
-	}
-	if text := normalizeMemeText(opts.BottomText); text != "" {
-		if err := drawMemeText(dst, text, false); err != nil {
-			return nil, err
-		}
+	if err := drawMemeTexts(ctx, dst, opts); err != nil {
+		return nil, err
 	}
 
 	var out bytes.Buffer
@@ -43,7 +36,7 @@ func RenderAnimated(ctx context.Context, data []byte, opts Options) ([]byte, err
 	if err := imgsafe.Check(data); err != nil {
 		return nil, err
 	}
-	overlay, err := RenderOverlay(opts)
+	overlay, err := RenderOverlay(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

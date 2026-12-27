@@ -5,15 +5,16 @@ import (
 	_ "embed"
 	"fmt"
 	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
-	"html"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
+	"log"
 	"math"
 	"strings"
 	"sync"
 
+	"github.com/MapIHS/kotonehara/internal/media/emoji"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -67,9 +68,11 @@ func Render(opts Options) ([]byte, error) {
 
 	// Try using ImageMagick (Pango) to render emojis properly.
 	// If ImageMagick is missing or fails, fallback to native Go rendering (no emoji support).
-	if out, err := renderWithMagick(layout.lines, fontSize); err == nil && len(out) > 0 {
+	out, err := renderWithMagick(layout.lines, fontSize)
+	if err == nil && len(out) > 0 {
 		return out, nil
 	}
+	log.Printf("brat: ImageMagick gagal, stiker dibuat tanpa emoji: %v", err)
 
 	img := image.NewRGBA(image.Rect(0, 0, canvasSize, canvasSize))
 	draw.Draw(img, img.Bounds(), image.NewUniform(backgroundColor), image.Point{}, draw.Src)
@@ -85,11 +88,41 @@ func Render(opts Options) ([]byte, error) {
 	blurred := image.NewRGBA(img.Bounds())
 	xdraw.BiLinear.Scale(blurred, blurred.Bounds(), small, small.Bounds(), xdraw.Src, nil)
 
-	var out bytes.Buffer
-	if err := png.Encode(&out, blurred); err != nil {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, blurred); err != nil {
 		return nil, err
 	}
-	return out.Bytes(), nil
+	return encoded.Bytes(), nil
+}
+
+// markupEscaper writes the characters with a meaning in Pango or ImageMagick as
+// numbers. ImageMagick would turn &lt; back into < before Pango reads it.
+var markupEscaper = strings.NewReplacer("&", "&#38;", "<", "&#60;", ">", "&#62;", "%", "&#37;", `\`, "&#92;")
+
+// markup names the emoji font for the emojis only: it has digits and spaces
+// too, and Pango would prefer them to those of Arial.
+func markup(text string, fontSize int) (string, error) {
+	face, err := fontFace(float64(fontSize))
+	if err != nil {
+		return "", err
+	}
+	inFont := func(r rune) bool {
+		_, ok := face.GlyphAdvance(r)
+		return ok
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "<span font='Arial %d'>", fontSize)
+	runes := []rune(text)
+	end := 0
+	for _, e := range emoji.Find(runes, inFont) {
+		b.WriteString(markupEscaper.Replace(string(runes[end:e.Start])))
+		fmt.Fprintf(&b, "<span face='Noto Color Emoji'>%s</span>", string(runes[e.Start:e.End]))
+		end = e.End
+	}
+	b.WriteString(markupEscaper.Replace(string(runes[end:])))
+	b.WriteString("</span>")
+	return b.String(), nil
 }
 
 func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
@@ -101,15 +134,15 @@ func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
 		}
 	}
 
-	text := strings.Join(lines, "\n")
-	escaped := html.EscapeString(text)
-	// Explicitly declare emoji fallback fonts so Pango doesn't drop them
-	pangoMarkup := fmt.Sprintf("<span font='Arial, Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji %d'>%s</span>", fontSize, escaped)
+	letters, err := markup(strings.Join(lines, "\n"), fontSize)
+	if err != nil {
+		return nil, err
+	}
 
 	cmd := exec.Command(magickBin,
 		"-density", "72",
 		"-size", "512x512", "canvas:white",
-		"(", "-background", "white", "-fill", "#171717", "+size", "pango:"+pangoMarkup, "-resize", "460x419>", ")",
+		"(", "-background", "white", "-fill", "#171717", "+size", "pango:"+letters, "-resize", "460x419>", ")",
 		"-gravity", "center", "-composite",
 		"-filter", "Triangle", "-resize", "170x170!", "-resize", "512x512!",
 		"png:-",

@@ -11,7 +11,7 @@ import (
 
 func TestMemeRejectsHugeCanvas(t *testing.T) {
 	ctx := context.Background()
-	if _, err := Render(imgsafetest.PNGHeader(17000, 17000), Options{TopText: "a"}); !errors.Is(err, imgsafe.ErrTooLarge) {
+	if _, err := Render(ctx, imgsafetest.PNGHeader(17000, 17000), Options{TopText: "a"}); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("Render: %v", err)
 	}
 	bomb := imgsafetest.AnimatedWebP(12000, 12000)
