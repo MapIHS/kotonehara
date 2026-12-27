@@ -2,6 +2,7 @@ package meme
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"fmt"
 	"image"
@@ -42,7 +43,7 @@ type Options struct {
 	MinDimension int
 }
 
-func Render(data []byte, opts Options) ([]byte, error) {
+func Render(ctx context.Context, data []byte, opts Options) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("gambar kosong")
 	}
@@ -62,15 +63,8 @@ func Render(data []byte, opts Options) ([]byte, error) {
 	}
 
 	canvas := scaleForMeme(src, opts.Crop.Bounds(src.Bounds()), minDim, maxDim)
-	if text := normalizeMemeText(opts.TopText); text != "" {
-		if err := drawMemeText(canvas, text, true); err != nil {
-			return nil, err
-		}
-	}
-	if text := normalizeMemeText(opts.BottomText); text != "" {
-		if err := drawMemeText(canvas, text, false); err != nil {
-			return nil, err
-		}
+	if err := drawMemeTexts(ctx, canvas, opts); err != nil {
+		return nil, err
 	}
 
 	var out bytes.Buffer
@@ -110,7 +104,20 @@ func normalizeMemeText(text string) string {
 	return strings.ToUpper(text)
 }
 
-func drawMemeText(img *image.RGBA, text string, top bool) error {
+func drawMemeTexts(ctx context.Context, img *image.RGBA, opts Options) error {
+	texts, pictures, err := withPictures(ctx, normalizeMemeText(opts.TopText), normalizeMemeText(opts.BottomText))
+	if err != nil {
+		return err
+	}
+	for i, text := range texts {
+		if err := drawMemeText(img, strings.TrimSpace(text), pictures, i == 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func drawMemeText(img *image.RGBA, text string, pictures []image.Image, top bool) error {
 	if text == "" {
 		return nil
 	}
@@ -128,7 +135,7 @@ func drawMemeText(img *image.RGBA, text string, top bool) error {
 		startSize = 16
 	}
 
-	layout, err := fitMemeText(text, maxWidth, maxHeight, startSize)
+	layout, err := fitMemeText(text, pictures, maxWidth, maxHeight, startSize)
 	if err != nil {
 		return err
 	}
@@ -151,18 +158,19 @@ func drawMemeText(img *image.RGBA, text string, top bool) error {
 
 type memeTextLayout struct {
 	lines      []string
-	face       font.Face
+	face       pictureFace
 	lineHeight int
 	stroke     int
 }
 
-func fitMemeText(text string, maxWidth, maxHeight, startSize int) (memeTextLayout, error) {
+func fitMemeText(text string, pictures []image.Image, maxWidth, maxHeight, startSize int) (memeTextLayout, error) {
 	var last memeTextLayout
 	for size := startSize; size >= 12; size-- {
-		face, err := memeFontFace(float64(size))
+		letters, err := memeFontFace(float64(size))
 		if err != nil {
 			return memeTextLayout{}, err
 		}
+		face := pictureFace{Face: letters, pictures: pictures, size: size * 11 / 10}
 
 		lines := wrapMemeText(face, text, maxWidth)
 		lineHeight := max(1, int(math.Round(float64(face.Metrics().Height.Ceil())*0.92)))
@@ -265,7 +273,7 @@ func textWidth(face font.Face, text string) int {
 	return font.MeasureString(face, text).Ceil()
 }
 
-func drawCenteredLine(img *image.RGBA, face font.Face, text string, width, baselineY, stroke int) {
+func drawCenteredLine(img *image.RGBA, face pictureFace, text string, width, baselineY, stroke int) {
 	advance := font.MeasureString(face, text).Ceil()
 	x := (width - advance) / 2
 	if x < 0 {
@@ -301,4 +309,5 @@ func drawCenteredLine(img *image.RGBA, face font.Face, text string, width, basel
 		Dot:  pt,
 	}
 	d.DrawString(text)
+	face.drawPictures(img, text, x, baselineY)
 }

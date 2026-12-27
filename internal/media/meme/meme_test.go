@@ -24,7 +24,7 @@ func TestRender(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := Render(in.Bytes(), Options{
+	out, err := Render(context.Background(), in.Bytes(), Options{
 		TopText:    "hello from kotonehara",
 		BottomText: "local meme renderer",
 	})
@@ -54,7 +54,7 @@ func TestRenderStaticWebPSticker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := Render(webpSticker, Options{
+	out, err := Render(context.Background(), webpSticker, Options{
 		TopText:    "from sticker",
 		BottomText: "works",
 	})
@@ -68,7 +68,7 @@ func TestRenderStaticWebPSticker(t *testing.T) {
 
 func TestRenderAnimatedWebPError(t *testing.T) {
 	// fakeAnimatedWebP is not a real image, so decoding should fail.
-	_, err := Render(fakeAnimatedWebP(), Options{TopText: "nope"})
+	_, err := Render(context.Background(), fakeAnimatedWebP(), Options{TopText: "nope"})
 	if err == nil {
 		t.Fatal("expected error for invalid animated WebP data")
 	}

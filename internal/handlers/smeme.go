@@ -47,7 +47,7 @@ func smeme(ctx context.Context, client *clients.Client, m *message.Message, _ co
 	if isVideo {
 		memeData, err = meme.RenderAnimated(ctx, raw, opts)
 	} else {
-		memeData, err = meme.Render(raw, opts)
+		memeData, err = meme.Render(ctx, raw, opts)
 	}
 
 	if err != nil {
