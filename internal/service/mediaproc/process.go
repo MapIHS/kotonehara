@@ -10,6 +10,10 @@ import (
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 )
 
+// formats are those of pictures, videos and sounds. FFmpeg goes by the content
+// of a file, and others, such as playlists, make it open more files.
+const formats = "aac,ac3,aiff,amr,apng,asf,avi,caf,flac,flv,gif,image2,jpeg_pipe,matroska,mov,mp3,mpeg,mpegts,ogg,png_pipe,wav,webp_pipe"
+
 // Two processes are sufficient for a small bot and avoid CPU spikes.
 var slots = make(chan struct{}, 2)
 
@@ -20,8 +24,11 @@ type Cmd struct {
 }
 
 func CommandContext(ctx context.Context, name string, args ...string) *Cmd {
-	if name == "ffmpeg" {
-		args = limitInputPixels(args)
+	switch name {
+	case "ffmpeg":
+		args = limitInputs(args)
+	case "ffprobe":
+		args = append([]string{"-format_whitelist", formats}, args...)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -29,13 +36,14 @@ func CommandContext(ctx context.Context, name string, args ...string) *Cmd {
 	return &Cmd{Cmd: cmd, ctx: ctx, cancel: cancel}
 }
 
-// limitInputPixels makes FFmpeg refuse frames over the image limit. A GIF of a
-// few bytes can declare a canvas that takes hundreds of megabytes to decode.
-func limitInputPixels(args []string) []string {
-	limited := make([]string, 0, len(args)+4)
+// limitInputs makes FFmpeg refuse other formats, and frames over the image
+// limit. A GIF of a few bytes can declare a canvas that takes hundreds of
+// megabytes to decode.
+func limitInputs(args []string) []string {
+	limited := make([]string, 0, len(args)+8)
 	for _, arg := range args {
 		if arg == "-i" {
-			limited = append(limited, "-max_pixels", strconv.Itoa(imgsafe.MaxPixels))
+			limited = append(limited, "-max_pixels", strconv.Itoa(imgsafe.MaxPixels), "-format_whitelist", formats)
 		}
 		limited = append(limited, arg)
 	}
