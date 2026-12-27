@@ -60,11 +60,7 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 		if int64(len(raw)) > clients.MaxAlbumMediaBytes {
 			return clients.ErrAlbumLimit
 		}
-		result, err := api.Shared(cfg.RemoveBGURL, 60*time.Second).RemoveBG(opCtx, raw, "image.png", quality)
-		if err != nil {
-			return err
-		}
-		imgData, err := fetchRemoveBGImage(opCtx, client.HTTP, cfg.RemoveBGURL, result.ResultURL)
+		imgData, err := removeBackground(opCtx, cfg.RemoveBGURL, raw, quality)
 		if err != nil {
 			return err
 		}
@@ -121,6 +117,17 @@ func removeBGAlbum(ctx context.Context, items []whatsmeow.DownloadableMessage, p
 		}
 	}
 	return
+}
+
+// removeBackground gets the result with the client of the service, which can be
+// at home: the client for other links only reaches the public internet.
+func removeBackground(ctx context.Context, base string, img []byte, quality string) ([]byte, error) {
+	service := api.Shared(base, 60*time.Second)
+	result, err := service.RemoveBG(ctx, img, "image.png", quality)
+	if err != nil {
+		return nil, err
+	}
+	return fetchRemoveBGImage(ctx, service.HTTP, base, result.ResultURL)
 }
 
 func fetchRemoveBGImage(ctx context.Context, httpClient *http.Client, base, resultPath string) ([]byte, error) {

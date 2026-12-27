@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"net"
 	"net/http"
 	"time"
 
@@ -20,7 +21,10 @@ type Client struct {
 
 	audioStickers *audioStickerCache
 	cfg           config.Config
-	HTTP          *http.Client
+
+	// HTTP opens links of users and other services, so it only reaches the
+	// public internet.
+	HTTP *http.Client
 }
 
 func New(c *whatsmeow.Client, cfg config.Config, callClient *meowcaller.Client) *Client {
@@ -32,6 +36,6 @@ func New(c *whatsmeow.Client, cfg config.Config, callClient *meowcaller.Client) 
 		albums:        newAlbumCache(),
 		viewOnce:      newViewOnceCache(),
 		audioStickers: newAudioStickerCache(),
-		HTTP:          httpclient.New("", 20*time.Second).HTTP,
+		HTTP:          httpclient.Public(httpclient.New("", 20*time.Second).HTTP, net.DefaultResolver),
 	}
 }
