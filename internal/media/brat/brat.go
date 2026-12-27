@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/MapIHS/kotonehara/internal/media/emoji"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -98,6 +99,32 @@ func Render(opts Options) ([]byte, error) {
 // numbers. ImageMagick would turn &lt; back into < before Pango reads it.
 var markupEscaper = strings.NewReplacer("&", "&#38;", "<", "&#60;", ">", "&#62;", "%", "&#37;", `\`, "&#92;")
 
+// markup names the emoji font for the emojis only: it has digits and spaces
+// too, and Pango would prefer them to those of Arial.
+func markup(text string, fontSize int) (string, error) {
+	face, err := fontFace(float64(fontSize))
+	if err != nil {
+		return "", err
+	}
+	inFont := func(r rune) bool {
+		_, ok := face.GlyphAdvance(r)
+		return ok
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "<span font='Arial %d'>", fontSize)
+	runes := []rune(text)
+	end := 0
+	for _, e := range emoji.Find(runes, inFont) {
+		b.WriteString(markupEscaper.Replace(string(runes[end:e.Start])))
+		fmt.Fprintf(&b, "<span face='Noto Color Emoji'>%s</span>", string(runes[e.Start:e.End]))
+		end = e.End
+	}
+	b.WriteString(markupEscaper.Replace(string(runes[end:])))
+	b.WriteString("</span>")
+	return b.String(), nil
+}
+
 func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
 	magickBin := "magick"
 	if _, err := exec.LookPath(magickBin); err != nil {
@@ -107,14 +134,15 @@ func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
 		}
 	}
 
-	escaped := markupEscaper.Replace(strings.Join(lines, "\n"))
-	// Explicitly declare emoji fallback fonts so Pango doesn't drop them
-	pangoMarkup := fmt.Sprintf("<span font='Arial, Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji %d'>%s</span>", fontSize, escaped)
+	letters, err := markup(strings.Join(lines, "\n"), fontSize)
+	if err != nil {
+		return nil, err
+	}
 
 	cmd := exec.Command(magickBin,
 		"-density", "72",
 		"-size", "512x512", "canvas:white",
-		"(", "-background", "white", "-fill", "#171717", "+size", "pango:"+pangoMarkup, "-resize", "460x419>", ")",
+		"(", "-background", "white", "-fill", "#171717", "+size", "pango:"+letters, "-resize", "460x419>", ")",
 		"-gravity", "center", "-composite",
 		"-filter", "Triangle", "-resize", "170x170!", "-resize", "512x512!",
 		"png:-",
