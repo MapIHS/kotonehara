@@ -19,4 +19,5 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ]; then
   echo "Tailscale started"
 fi
 
-exec /app/hara
+[ $# -gt 0 ] || set -- /app/hara
+exec "$@"

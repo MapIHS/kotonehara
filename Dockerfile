@@ -42,4 +42,7 @@ VOLUME ["/app/data"]
 COPY tailscale.sh /app/tailscale.sh
 RUN chmod +x /app/tailscale.sh
 
-CMD ["/app/tailscale.sh"]
+# Without an entry point, Heroku runs the command with a shell. That shell dies
+# at SIGTERM and takes the bot with it, whatever it is still doing.
+ENTRYPOINT ["/app/tailscale.sh"]
+CMD ["/app/hara"]
