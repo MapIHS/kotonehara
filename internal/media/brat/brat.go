@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"fmt"
 	exec "github.com/MapIHS/kotonehara/internal/service/mediaproc"
-	"html"
 	"image"
 	"image/color"
 	"image/draw"
@@ -95,6 +94,10 @@ func Render(opts Options) ([]byte, error) {
 	return encoded.Bytes(), nil
 }
 
+// markupEscaper writes the characters with a meaning in Pango or ImageMagick as
+// numbers. ImageMagick would turn &lt; back into < before Pango reads it.
+var markupEscaper = strings.NewReplacer("&", "&#38;", "<", "&#60;", ">", "&#62;", "%", "&#37;", `\`, "&#92;")
+
 func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
 	magickBin := "magick"
 	if _, err := exec.LookPath(magickBin); err != nil {
@@ -104,8 +107,7 @@ func renderWithMagick(lines []string, fontSize int) ([]byte, error) {
 		}
 	}
 
-	text := strings.Join(lines, "\n")
-	escaped := html.EscapeString(text)
+	escaped := markupEscaper.Replace(strings.Join(lines, "\n"))
 	// Explicitly declare emoji fallback fonts so Pango doesn't drop them
 	pangoMarkup := fmt.Sprintf("<span font='Arial, Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji %d'>%s</span>", fontSize, escaped)
 
