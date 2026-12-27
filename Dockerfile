@@ -21,9 +21,14 @@ RUN apt-get update && apt-get install -y ca-certificates \
     webp \
     ffmpeg \
     imagemagick \
-    fonts-noto-color-emoji \
     fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
+
+# Emojis of stickers: Noto Color Emoji 2.057 (Unicode 18). The one of Debian
+# lacks the emojis since 2024.
+ADD --checksum=sha256:15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44 --chmod=644 \
+    https://raw.githubusercontent.com/googlefonts/noto-emoji/e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e/2D/fonts/NotoColorEmoji.ttf \
+    /usr/local/share/fonts/NotoColorEmoji.ttf
 
 COPY --from=builder /app/hara /app/hara
 
