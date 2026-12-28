@@ -36,11 +36,16 @@ func toWebP512(b []byte, crop Crop) ([]byte, error) {
 	x := (sz - w) / 2
 	y := (sz - h) / 2
 	xdraw.CatmullRom.Scale(dst, image.Rect(x, y, x+w, y+h), img, src, xdraw.Over, nil)
-	var out bytes.Buffer
-	if err := webpenc.Encode(&out, dst, &webpenc.Options{Quality: 80}); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return encodeWebP(dst)
+}
+
+// encodeWebP writes a still sticker. The encoder stores colors as they are,
+// while image.RGBA has them multiplied with the alpha value: without the
+// conversion, everything that is partly transparent gets darker.
+func encodeWebP(img *image.RGBA) ([]byte, error) {
+	plain := image.NewNRGBA(img.Rect)
+	idraw.Draw(plain, plain.Rect, img, img.Rect.Min, idraw.Src)
+	return webpenc.EncodeRGBA(&image.RGBA{Pix: plain.Pix, Stride: plain.Stride, Rect: plain.Rect}, 80)
 }
 
 // Bounds selects the source area for a still image.

@@ -66,6 +66,14 @@ func Decode(data []byte) (image.Image, error) {
 			<-largeSlot
 		}()
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	return img, err
+	img, format, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	// The decoder of chai2010/webp, which sticker links in, returns colors that
+	// are not multiplied with the alpha value in a type that says they are.
+	if raw, ok := img.(*image.RGBA); ok && format == "webp" {
+		return &image.NRGBA{Pix: raw.Pix, Stride: raw.Stride, Rect: raw.Rect}, nil
+	}
+	return img, nil
 }
