@@ -13,37 +13,52 @@ const webpVP8XEXIFFlag = 0x08
 
 // AnimationDuration returns the sum of the encoded WebP frame delays.
 func AnimationDuration(data []byte) (time.Duration, error) {
-	if !IsAnimatedWebP(data) {
-		return 0, errors.New("WebP tidak memiliki animasi")
-	}
-	end := uint64(binary.LittleEndian.Uint32(data[4:8])) + 8
-	if end > uint64(len(data)) || end < 30 {
-		return 0, errors.New("ukuran WebP invalid")
+	frames, err := animationFrames(data)
+	if err != nil {
+		return 0, err
 	}
 	var ms uint64
-	for pos := uint64(12); pos < end; {
-		if end-pos < 8 {
-			return 0, errors.New("header WebP terpotong")
-		}
-		size := uint64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
-		next := pos + 8 + size + size%2
-		if next > end {
-			return 0, errors.New("chunk WebP terpotong")
-		}
-		if string(data[pos:pos+4]) == "ANMF" {
-			if size < 16 {
-				return 0, errors.New("frame WebP invalid")
-			}
-			delay := data[pos+20 : pos+23]
-			ms += uint64(delay[0]) | uint64(delay[1])<<8 | uint64(delay[2])<<16
-		}
-		pos = next
+	for _, frame := range frames {
+		ms += uint24(frame[12:])
 	}
 	if ms == 0 {
 		return 0, errors.New("durasi animasi WebP kosong")
 	}
 	return time.Duration(ms) * time.Millisecond, nil
 }
+
+// animationFrames returns the content of the ANMF chunks: 16 bytes about the
+// frame, and its picture.
+func animationFrames(data []byte) ([][]byte, error) {
+	if !IsAnimatedWebP(data) {
+		return nil, errors.New("WebP tidak memiliki animasi")
+	}
+	end := uint64(binary.LittleEndian.Uint32(data[4:8])) + 8
+	if end > uint64(len(data)) || end < 30 {
+		return nil, errors.New("ukuran WebP invalid")
+	}
+	var frames [][]byte
+	for pos := uint64(12); pos < end; {
+		if end-pos < 8 {
+			return nil, errors.New("header WebP terpotong")
+		}
+		size := uint64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
+		next := pos + 8 + size + size%2
+		if next > end {
+			return nil, errors.New("chunk WebP terpotong")
+		}
+		if string(data[pos:pos+4]) == "ANMF" {
+			if size < 16 {
+				return nil, errors.New("frame WebP invalid")
+			}
+			frames = append(frames, data[pos+8:pos+8+size])
+		}
+		pos = next
+	}
+	return frames, nil
+}
+
+func uint24(b []byte) uint64 { return uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 }
 
 type webpRIFFChunk struct {
 	start     int

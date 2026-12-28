@@ -21,6 +21,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe/imgsafetest"
 	"github.com/MapIHS/kotonehara/internal/message"
+	"github.com/MapIHS/kotonehara/internal/service/httpclient"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
 )
@@ -162,7 +163,7 @@ func fetchAs(t *testing.T, owner bool, url string, timeout time.Duration, dial f
 	m := handlerMessage(url, &replies)
 	m.IsOwner = owner
 	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true, ResponseHeaderTimeout: timeout}
-	shared := &http.Client{Transport: transport, Timeout: timeout}
+	shared := httpclient.Public(&http.Client{Transport: transport, Timeout: timeout}, net.DefaultResolver)
 	fetchCmd(context.Background(), &clients.Client{HTTP: shared}, m, config.Config{})
 	return m, replies
 }

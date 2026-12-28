@@ -98,7 +98,7 @@ func TestSharedClientNeverCarriesTheKey(t *testing.T) {
 	t.Setenv("HARAREST_API_KEY", testKey)
 
 	client := New("", 5*time.Second)
-	// .fetch clones this *http.Transport to pin public addresses.
+	// Public needs this.
 	if _, ok := client.HTTP.Transport.(*http.Transport); !ok {
 		t.Fatalf("New must keep a plain *http.Transport, got %T", client.HTTP.Transport)
 	}

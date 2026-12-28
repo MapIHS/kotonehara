@@ -11,6 +11,7 @@ import (
 	"github.com/MapIHS/kotonehara/internal/infra/config"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe/imgsafetest"
+	"github.com/MapIHS/kotonehara/internal/media/sticker"
 	"github.com/MapIHS/kotonehara/internal/message"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -34,6 +35,7 @@ func TestMediaErrorTextNamesTheLimit(t *testing.T) {
 	}{
 		"file size":  {fmt.Errorf("unduh: %w", &clients.MediaTooLargeError{Limit: 32 << 20}), "32 MB"},
 		"resolution": {fmt.Errorf("baca: %w", imgsafe.ErrTooLarge), "20 megapiksel"},
+		"animation":  {fmt.Errorf("baca: %w", sticker.ErrAnimationTooLarge), "terlalu panjang"},
 		"other":      {errors.New("network"), fallback},
 		"empty file": {nil, fallback},
 	} {

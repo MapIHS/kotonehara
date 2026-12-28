@@ -38,23 +38,16 @@ func convertToVideo(ctx context.Context, data, stickerAudio []byte) ([]byte, boo
 	}
 	outFile := filepath.Join(dir, "output.mp4")
 
-	if err := os.WriteFile(inFile, data, 0600); err != nil {
+	if err := sticker.WriteInput(ctx, inFile, data); err != nil {
 		return nil, false, err
-	}
-
-	// FFmpeg can decode only the first frame of some animated WebP files.
-	if animatedWebP {
-		gifFile := filepath.Join(dir, "frames.gif")
-		if err := exec.CommandContext(ctx, "magick", inFile, "-coalesce", gifFile).Run(); err != nil {
-			if err := exec.CommandContext(ctx, "convert", inFile, "-coalesce", gifFile).Run(); err != nil {
-				return nil, false, fmt.Errorf("decode animated WebP: %w", err)
-			}
-		}
-		inFile = gifFile
 	}
 
 	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
 	filter := "pad=ceil(iw/2)*2:ceil(ih/2)*2"
+	if animatedWebP {
+		// FFmpeg would guess up to 100,000 frames per second from few frames.
+		filter = "fps=30," + filter
+	}
 	if len(stickerAudio) == 0 {
 		args = append(args, "-i", inFile, "-map", "0:v:0", "-map", "0:a?")
 	} else {
@@ -67,14 +60,7 @@ func convertToVideo(ctx context.Context, data, stickerAudio []byte) ([]byte, boo
 			if err != nil {
 				return nil, false, err
 			}
-			gifDuration, err := exec.ProbeDuration(ctx, inFile)
-			if err != nil {
-				return nil, false, err
-			}
-			// GIF uses centisecond frame delays. Align the intermediate
-			// animation's total duration with the original WebP timeline.
-			args = append(args, "-itsscale", fmt.Sprintf("%.9f", float64(duration)/float64(gifDuration)),
-				"-i", inFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0",
+			args = append(args, "-i", inFile, "-i", audioFile, "-map", "0:v:0", "-map", "1:a:0",
 				"-af", "apad", "-t", fmt.Sprintf("%.3f", duration.Seconds()), "-fps_mode", "vfr")
 			filter += ",tpad=stop_mode=clone:stop_duration=1"
 		} else {

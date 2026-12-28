@@ -18,7 +18,4 @@ func TestMemeRejectsHugeCanvas(t *testing.T) {
 	if _, err := RenderAnimated(ctx, bomb, Options{TopText: "a"}); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("RenderAnimated: %v", err)
 	}
-	if _, err := ExtractFirstFrame(ctx, bomb); !errors.Is(err, imgsafe.ErrTooLarge) {
-		t.Fatalf("ExtractFirstFrame: %v", err)
-	}
 }

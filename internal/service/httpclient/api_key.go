@@ -8,9 +8,8 @@ import (
 )
 
 // WithHararestKey makes c send HARAREST_API_KEY as X-API-Key to the
-// BASEAPI_URL origin. Use it only for clients dedicated to Hararest: New's
-// plain *http.Transport is what .fetch relies on to pin public addresses, so
-// .fetch adds the key after pinning.
+// BASEAPI_URL origin. Use it only for clients dedicated to Hararest. Public
+// needs a plain *http.Transport, so it has to come first.
 func WithHararestKey(c *Client) *Client {
 	return WithAPIKey(c, os.Getenv("BASEAPI_URL"), os.Getenv("HARAREST_API_KEY"))
 }

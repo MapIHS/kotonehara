@@ -202,7 +202,7 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 		// Download the preview
 		reqVid, err := http.NewRequestWithContext(ctx, http.MethodGet, previewURL, nil)
 		if err == nil {
-			resVid, err := apiClient.HTTP.Do(reqVid)
+			resVid, err := client.HTTP.Do(reqVid)
 			if err == nil && resVid != nil {
 				vidRaw, readErr := readTracePreview(resVid.Body)
 				_ = resVid.Body.Close()
@@ -230,7 +230,7 @@ func replyTraceResult(ctx context.Context, client *clients.Client, m *message.Me
 		if imageURL != "" {
 			reqImg, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
 			if err == nil {
-				resImg, err := apiClient.HTTP.Do(reqImg)
+				resImg, err := client.HTTP.Do(reqImg)
 				if err == nil && resImg != nil {
 					imgRaw, readErr := readTracePreview(resImg.Body)
 					_ = resImg.Body.Close()

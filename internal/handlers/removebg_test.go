@@ -71,3 +71,21 @@ func TestRemoveBGResultFetchHonorsContextAndLimits(t *testing.T) {
 		t.Fatalf("cancellation ignored: %v", err)
 	}
 }
+
+func TestRemoveBGWorksWithAServiceAtHome(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "POST /image/remove-bg":
+			_, _ = w.Write([]byte(`{"result_url":"/result.png"}`))
+		case "GET /result.png":
+			_, _ = w.Write([]byte("result"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	data, err := removeBackground(t.Context(), server.URL, []byte("photo"), "fast")
+	if err != nil || string(data) != "result" {
+		t.Errorf("data = %q, err = %v", data, err)
+	}
+}

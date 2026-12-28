@@ -82,7 +82,7 @@ func (crop Crop) ScaleFilter() string {
 	return fmt.Sprintf("crop=w='min(iw,ih)':h='min(iw,ih)':x='%s':y='%s':exact=1,scale=512:512,setsar=1", x, y)
 }
 
-func videoToWebP(ctx context.Context, data, exif []byte, animatedWebP bool, crop Crop) ([]byte, error) {
+func videoToWebP(ctx context.Context, data, exif []byte, crop Crop) ([]byte, error) {
 	if err := imgsafe.Check(data); err != nil {
 		return nil, err
 	}
@@ -99,21 +99,8 @@ func videoToWebP(ctx context.Context, data, exif []byte, animatedWebP bool, crop
 	inFile := filepath.Join(dir, "input")
 	outFile := filepath.Join(dir, "output.webp")
 
-	if err := os.WriteFile(inFile, data, 0600); err != nil {
+	if err := WriteInput(ctx, inFile, data); err != nil {
 		return nil, err
-	}
-
-	if animatedWebP {
-		gifFile := filepath.Join(dir, "frames.gif")
-		if err := exec.CommandContext(ctx, "magick", inFile, "-coalesce", gifFile).Run(); err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if out, err := exec.CommandContext(ctx, "convert", inFile, "-coalesce", gifFile).CombinedOutput(); err != nil {
-				return nil, fmt.Errorf("decode WebP animasi: %w: %s", err, out)
-			}
-		}
-		inFile = gifFile
 	}
 
 	// A zero duration encodes the entire clip. Lower quality before trimming.

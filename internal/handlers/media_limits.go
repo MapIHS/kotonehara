@@ -7,6 +7,7 @@ import (
 
 	"github.com/MapIHS/kotonehara/internal/clients"
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe"
+	"github.com/MapIHS/kotonehara/internal/media/sticker"
 	"github.com/MapIHS/kotonehara/internal/message"
 )
 
@@ -19,6 +20,8 @@ func mediaErrorText(err error, fallback string) string {
 		return fmt.Sprintf("Filenya terlalu besar, yaa. Maksimal %d MB.", tooLarge.Limit>>20)
 	case errors.Is(err, imgsafe.ErrTooLarge):
 		return fmt.Sprintf("Resolusi gambarnya terlalu besar, yaa. Maksimal %d megapiksel.", imgsafe.MaxPixels/1_000_000)
+	case errors.Is(err, sticker.ErrAnimationTooLarge):
+		return "Animasinya terlalu panjang atau resolusinya terlalu besar, yaa."
 	}
 	return fallback
 }

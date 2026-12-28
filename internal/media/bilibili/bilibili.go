@@ -203,6 +203,8 @@ func Prepare(ctx context.Context, httpClient *http.Client, selection Selection, 
 	}
 	output := filepath.Join(dir, "output.mp4")
 	args = append(args, "-movflags", "+faststart", output)
+	// By its path, because mediaproc keeps "ffmpeg" from reading a list of
+	// segments. These files come from Bilibili only.
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
