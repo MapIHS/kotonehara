@@ -102,8 +102,7 @@ func (c *Client) detectAlbumMediaType(item AlbumMedia) (bool, error) {
 }
 
 func (c *Client) prepareAlbumImage(ctx context.Context, item AlbumMedia) (*waE2E.Message, error) {
-	data := item.Data
-	mime, width, height, err := c.DetectImageInfo(data)
+	_, width, height, err := c.DetectImageInfo(item.Data)
 	if err != nil {
 		return nil, fmt.Errorf("gagal mendeteksi info gambar: %w", err)
 	}
@@ -111,12 +110,10 @@ func (c *Client) prepareAlbumImage(ctx context.Context, item AlbumMedia) (*waE2E
 	if width <= 0 || height <= 0 || int64(width) > maxAlbumImagePixels/int64(height) {
 		return nil, fmt.Errorf("%w: gambar maksimal 16 megapiksel", ErrAlbumLimit)
 	}
-	if mime == "image/webp" {
-		jpegData, err := c.ConvertToJPEG(data)
-		if err == nil {
-			data = jpegData
-			mime = "image/jpeg"
-		}
+	data := c.photo(item.Data)
+	mime, width, height, err := c.DetectImageInfo(data)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mendeteksi info gambar: %w", err)
 	}
 
 	var widthVal, heightVal *uint32

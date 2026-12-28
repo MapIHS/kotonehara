@@ -85,11 +85,8 @@ func TestDownloadCancelsOnceOverLimit(t *testing.T) {
 	}
 }
 
-func TestImageHelpersRejectHugeCanvas(t *testing.T) {
+func TestThumbnailsRejectHugeCanvas(t *testing.T) {
 	c, bomb := &Client{}, imgsafetest.PNGHeader(17000, 17000)
-	if _, err := c.ConvertToJPEG(bomb); !errors.Is(err, imgsafe.ErrTooLarge) {
-		t.Fatalf("ConvertToJPEG: %v", err)
-	}
 	if _, err := c.MakeJPEGThumb(bomb, 256, 256); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("MakeJPEGThumb: %v", err)
 	}

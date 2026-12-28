@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
+	"image/png"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,16 +17,44 @@ import (
 	"golang.org/x/image/draw"
 )
 
-func (c *Client) ConvertToJPEG(src []byte) ([]byte, error) {
-	img, err := imgsafe.Decode(src)
+// maxTransparentSide is the longest side of a transparent photo in pixels. The
+// PNG of a larger one takes seconds to write and too much memory.
+const maxTransparentSide = 1600
+
+// photo returns a picture in a format that WhatsApp shows as a photo, which
+// WebP is not: JPEG, or PNG when parts of it are transparent, because JPEG
+// makes them black. A WebP that cannot be read stays as it is.
+func (c *Client) photo(data []byte) []byte {
+	if http.DetectContentType(data) != "image/webp" {
+		return data
+	}
+	img, err := imgsafe.Decode(data)
 	if err != nil {
-		return nil, err
+		return data
 	}
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 85}); err != nil {
-		return nil, err
+	if known, ok := img.(interface{ Opaque() bool }); ok && !known.Opaque() {
+		err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&out, shrink(img, maxTransparentSide))
+	} else {
+		err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 85})
 	}
-	return out.Bytes(), nil
+	if err != nil {
+		return data
+	}
+	return out.Bytes()
+}
+
+// shrink returns img with at most maxSide pixels on its longer side.
+func shrink(img image.Image, maxSide int) image.Image {
+	b := img.Bounds()
+	longer := max(b.Dx(), b.Dy())
+	if longer <= maxSide {
+		return img
+	}
+	small := image.NewRGBA(image.Rect(0, 0, max(1, b.Dx()*maxSide/longer), max(1, b.Dy()*maxSide/longer)))
+	// The better scalers need 32 bytes for each pixel of the original height.
+	draw.ApproxBiLinear.Scale(small, small.Rect, img, b, draw.Src, nil)
+	return small
 }
 
 func (c *Client) ConvertGifToMP4(ctx context.Context, src []byte) ([]byte, error) {
