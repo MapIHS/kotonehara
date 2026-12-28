@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	"image/png"
 	"testing"
 
 	"github.com/MapIHS/kotonehara/internal/media/imgsafe/imgsafetest"
+	webpenc "github.com/chai2010/webp"
 )
 
 func TestDecodeRejectsHugeCanvasFromTinyFile(t *testing.T) {
@@ -54,6 +56,24 @@ func TestDecodeKeepsNormalImages(t *testing.T) {
 		if len(largeSlot) != 0 {
 			t.Fatalf("%v: decode slot leaked", size)
 		}
+	}
+}
+
+// The bot links a decoder that marks the colors of a WebP as multiplied with
+// the alpha value, although they are not.
+func TestDecodeReadsTheColorsOfTransparentWebP(t *testing.T) {
+	want := color.NRGBA{R: 240, G: 120, B: 20, A: 128}
+	pixel := &image.RGBA{Pix: []uint8{want.R, want.G, want.B, want.A}, Stride: 4, Rect: image.Rect(0, 0, 1, 1)}
+	data, err := webpenc.EncodeLosslessRGBA(pixel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := color.NRGBAModel.Convert(img.At(0, 0)); got != want {
+		t.Errorf("got %v from %T, want %v", got, img, want)
 	}
 }
 

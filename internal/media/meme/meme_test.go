@@ -5,10 +5,12 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"testing"
 
 	"github.com/MapIHS/kotonehara/internal/media/sticker"
+	webpenc "github.com/chai2010/webp"
 )
 
 func TestRender(t *testing.T) {
@@ -63,6 +65,35 @@ func TestRenderStaticWebPSticker(t *testing.T) {
 	}
 	if len(out) == 0 {
 		t.Fatal("rendered meme is empty")
+	}
+}
+
+// The bot reads the sticker, writes a picture with text and makes a sticker of
+// that. Soft edges must survive all three.
+func TestRenderKeepsTheColorsOfTransparentStickers(t *testing.T) {
+	want := color.NRGBA{R: 240, G: 120, B: 20, A: 128}
+	soft := image.NewNRGBA(image.Rect(0, 0, 512, 512))
+	draw.Draw(soft, soft.Rect, image.NewUniform(want), image.Point{}, draw.Src)
+	data, err := webpenc.EncodeLosslessRGBA(&image.RGBA{Pix: soft.Pix, Stride: soft.Stride, Rect: soft.Rect})
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := Render(context.Background(), data, Options{TopText: "a", MaxDimension: 512})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err = sticker.BuildSticker(context.Background(), picture, "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := webpenc.DecodeRGBA(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := raw.Pix[raw.PixOffset(256, 256):][:4]
+	for i, value := range []uint8{want.R, want.G, want.B, want.A} {
+		if max(got[i], value)-min(got[i], value) > 6 {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	}
 }
 
