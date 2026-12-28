@@ -54,12 +54,12 @@ func injectStickerAudio(ctx context.Context, client *clients.Client, m *message.
 	defer cancel()
 	data, err := client.Download(opCtx, target, clients.MaxMediaBytes)
 	if err != nil || len(data) == 0 {
-		m.Fail(ctx, "Stikernya belum bisa diambil, yaa.", err)
+		failMedia(ctx, m, err, "Stikernya belum bisa diambil, yaa.")
 		return
 	}
 	audio, err := client.Download(opCtx, source, maxStickerAudioSourceBytes)
 	if err != nil || len(audio) == 0 || len(audio) > maxStickerAudioSourceBytes {
-		m.Fail(ctx, "File audionya belum bisa diambil, yaa.", err)
+		failMedia(ctx, m, err, "File audionya belum bisa diambil, yaa.")
 		return
 	}
 	if sticker.IsAnimatedWebP(data) {

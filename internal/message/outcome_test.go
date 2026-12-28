@@ -105,6 +105,13 @@ func TestCauseNamesOnlyTheKindOfError(t *testing.T) {
 		"named by itself": {fmt.Errorf("%s: %w", secret, &statusError{detail: secret}), "HTTP 503"},
 		"whatsapp media":  {fmt.Errorf("%s: %w", secret, whatsmeow.DownloadHTTPError{}), "HTTP 0"},
 		"program":         {fmt.Errorf("%s: %w", secret, exitErr), "exit status 3"},
+		"other content":   {fmt.Errorf("%s: %w", secret, whatsmeow.ErrInvalidMediaSHA256), "isi file tidak cocok"},
+		"other file":      {fmt.Errorf("%s: %w", secret, whatsmeow.ErrInvalidMediaEncSHA256), "isi file tidak cocok"},
+		"other key":       {fmt.Errorf("%s: %w", secret, whatsmeow.ErrInvalidMediaHMAC), "isi file tidak cocok"},
+		"half a file":     {fmt.Errorf("%s: %w", secret, whatsmeow.ErrTooShortFile), "isi file tidak cocok"},
+		"no answer":       {fmt.Errorf("%s: %w", secret, whatsmeow.ErrIQTimedOut), "waktu habis"},
+		"offline":         {fmt.Errorf("%s: %w", secret, whatsmeow.ErrNotConnected), "WhatsApp terputus"},
+		"refused":         {fmt.Errorf("%s: %w", secret, &whatsmeow.IQError{Code: 503, Text: secret}), "WhatsApp 503"},
 		"anything else":   {errors.New(secret), ""},
 	} {
 		t.Run(name, func(t *testing.T) {

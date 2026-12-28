@@ -108,6 +108,9 @@ func TestSharedFailureHelpersRecordTheOutcome(t *testing.T) {
 		"large image": {func(ctx context.Context, m *message.Message) {
 			failMedia(ctx, m, imgsafe.ErrTooLarge, "Media belum bisa diambil, yaa.")
 		}, "Resolusi gambarnya terlalu besar, yaa. Maksimal 20 megapiksel.", "Media belum bisa diambil, yaa (resolusi terlalu besar)"},
+		"no address": {func(ctx context.Context, m *message.Message) {
+			failMedia(ctx, m, clients.ErrMediaAddress, "Media belum bisa diambil, yaa.")
+		}, mediaAddressText, "Media belum bisa diambil, yaa (tanpa alamat file)"},
 		"album": {func(ctx context.Context, m *message.Message) {
 			replyAlbumFailure(ctx, m, &clients.AlbumHTTPError{StatusCode: 403}, "Gagal mengirim media Facebook.")
 		}, "Gagal mengirim media Facebook.", "Gagal mengirim media Facebook (HTTP 403)"},

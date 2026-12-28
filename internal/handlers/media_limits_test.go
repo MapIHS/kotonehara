@@ -56,6 +56,29 @@ func TestToURLRefusesOversizedDocument(t *testing.T) {
 	}
 }
 
+// WhatsApp can leave the address of the file out of a reply.
+func TestCommandsExplainRepliesWithoutAddress(t *testing.T) {
+	cfg := config.Config{RemoveBGURL: "http://removebg.example"}
+	for name, run := range map[string]func(context.Context, *clients.Client, *message.Message, config.Config){
+		"sticker": stc, "smeme": smeme, "removebg": removeBGCommand,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := &message.Message{Query: "", Media: &waE2E.ImageMessage{Mimetype: proto.String("image/png")}, IsQuotedImage: true}
+			if name == "smeme" {
+				m.Query = "halo"
+			}
+			replies := recordReplies(m)
+			run(context.Background(), clients.New(&whatsmeow.Client{}, config.Config{}, nil), m, cfg)
+			if len(*replies) != 1 || (*replies)[0] != mediaAddressText {
+				t.Errorf("replies = %q, want %q", *replies, mediaAddressText)
+			}
+			if !strings.HasSuffix(m.Failure(), "(tanpa alamat file)") {
+				t.Errorf("Failure() = %q", m.Failure())
+			}
+		})
+	}
+}
+
 func TestToVideoRejectsHugeAnimatedCanvas(t *testing.T) {
 	if _, _, err := convertToVideo(context.Background(), imgsafetest.AnimatedWebP(12000, 12000), nil); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("err = %v", err)
