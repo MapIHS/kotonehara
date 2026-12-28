@@ -43,6 +43,10 @@ func downloadBounded(ctx context.Context, media whatsmeow.DownloadableMessage, l
 	if sized, ok := media.(interface{ GetFileLength() uint64 }); ok && sized.GetFileLength() > uint64(limit) {
 		return nil, &MediaTooLargeError{limit}
 	}
+	media, err := withDirectPath(media)
+	if err != nil {
+		return nil, err
+	}
 	file, err := os.CreateTemp("", "kotonehara-media-*")
 	if err != nil {
 		return nil, err

@@ -49,6 +49,9 @@ type Message struct {
 	// QuotedAlbumID is the message ID of a replied-to media album parent.
 	// The parent itself carries no media; its children are looked up by ID.
 	QuotedAlbumID string
+	// QuoteCorrections names what a reply to media of the bot had missing or
+	// wrong about the file, before it was corrected.
+	QuoteCorrections string
 
 	IsQuotedImage      bool
 	IsQuotedVideo      bool

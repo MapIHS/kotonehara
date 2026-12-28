@@ -20,6 +20,7 @@ type Client struct {
 	viewOnce *viewOnceCache
 
 	audioStickers *audioStickerCache
+	sentMedia     sentMediaCache
 	cfg           config.Config
 
 	// HTTP opens links of users and other services, so it only reaches the

@@ -92,7 +92,7 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 		return
 	}
 	if err := process(ctx, m.Media, m); err != nil {
-		m.Fail(ctx, "Gagal menghapus background atau mengirim hasilnya, yaa.", err)
+		failMedia(ctx, m, err, "Gagal menghapus background atau mengirim hasilnya, yaa.")
 	}
 }
 

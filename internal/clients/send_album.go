@@ -102,8 +102,7 @@ func (c *Client) detectAlbumMediaType(item AlbumMedia) (bool, error) {
 }
 
 func (c *Client) prepareAlbumImage(ctx context.Context, item AlbumMedia) (*waE2E.Message, error) {
-	data := item.Data
-	mime, width, height, err := c.DetectImageInfo(data)
+	_, width, height, err := c.DetectImageInfo(item.Data)
 	if err != nil {
 		return nil, fmt.Errorf("gagal mendeteksi info gambar: %w", err)
 	}
@@ -111,12 +110,10 @@ func (c *Client) prepareAlbumImage(ctx context.Context, item AlbumMedia) (*waE2E
 	if width <= 0 || height <= 0 || int64(width) > maxAlbumImagePixels/int64(height) {
 		return nil, fmt.Errorf("%w: gambar maksimal 16 megapiksel", ErrAlbumLimit)
 	}
-	if mime == "image/webp" {
-		jpegData, err := c.ConvertToJPEG(data)
-		if err == nil {
-			data = jpegData
-			mime = "image/jpeg"
-		}
+	data := c.photo(item.Data)
+	mime, width, height, err := c.DetectImageInfo(data)
+	if err != nil {
+		return nil, fmt.Errorf("gagal mendeteksi info gambar: %w", err)
 	}
 
 	var widthVal, heightVal *uint32
@@ -255,7 +252,7 @@ func (c *Client) SendAlbum(ctx context.Context, to types.JID, medias []AlbumMedi
 		return c.prepareAlbumImage(ctx, item)
 	}
 	send := func(ctx context.Context, to types.JID, msg *waE2E.Message, extra ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
-		resp, err := c.WA.SendMessage(ctx, to, msg, extra...)
+		resp, err := c.send(ctx, to, msg, extra...)
 		if err == nil {
 			// The bot's own sends do not come back as events; remember them so
 			// replying to a downloader album with .s still works.
@@ -323,10 +320,8 @@ func (c *Client) fetchAlbumBytes(ctx context.Context, url string, headers map[st
 	return data, nil
 }
 
-type albumSend func(context.Context, types.JID, *waE2E.Message, ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error)
-
 func sendAlbum(ctx context.Context, to types.JID, medias []AlbumMedia, opts *waE2E.ContextInfo,
-	prepare func(context.Context, AlbumMedia) (*waE2E.Message, error), send albumSend,
+	prepare func(context.Context, AlbumMedia) (*waE2E.Message, error), send sendMsgFunc,
 ) ([]whatsmeow.SendResponse, error) {
 	if len(medias) == 0 || len(medias) > MaxAlbumItems {
 		return nil, ErrAlbumLimit

@@ -40,7 +40,7 @@ func TestDownloadStopsAtLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			accepted := int64(-1)
-			media := &waE2E.DocumentMessage{FileLength: proto.Uint64(tc.declared)}
+			media := &waE2E.DocumentMessage{DirectPath: proto.String("/v/1.enc?oh=1"), FileLength: proto.Uint64(tc.declared)}
 			data, err := downloadBounded(context.Background(), media, limit, fakeDownload(tc.actual, &accepted))
 			var tooLarge *MediaTooLargeError
 			if tc.wantErr {
@@ -66,7 +66,7 @@ func TestDownloadStopsAtLimit(t *testing.T) {
 // whatsmeow moves on to its other media hosts after a failure, so an
 // oversized file must also cancel the download.
 func TestDownloadCancelsOnceOverLimit(t *testing.T) {
-	media := &waE2E.ImageMessage{}
+	media := &waE2E.ImageMessage{DirectPath: proto.String("/v/1.enc?oh=1")}
 	_, err := downloadBounded(context.Background(), media, 100, func(ctx context.Context, _ whatsmeow.DownloadableMessage, file whatsmeow.File) error {
 		_, err := file.Write(make([]byte, 4096))
 		if err == nil || ctx.Err() == nil {
@@ -85,11 +85,8 @@ func TestDownloadCancelsOnceOverLimit(t *testing.T) {
 	}
 }
 
-func TestImageHelpersRejectHugeCanvas(t *testing.T) {
+func TestThumbnailsRejectHugeCanvas(t *testing.T) {
 	c, bomb := &Client{}, imgsafetest.PNGHeader(17000, 17000)
-	if _, err := c.ConvertToJPEG(bomb); !errors.Is(err, imgsafe.ErrTooLarge) {
-		t.Fatalf("ConvertToJPEG: %v", err)
-	}
 	if _, err := c.MakeJPEGThumb(bomb, 256, 256); !errors.Is(err, imgsafe.ErrTooLarge) {
 		t.Fatalf("MakeJPEGThumb: %v", err)
 	}

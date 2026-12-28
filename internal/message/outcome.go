@@ -74,9 +74,10 @@ func causeOf(err error) string {
 	var (
 		named    interface{ LogReason() string }
 		media    whatsmeow.DownloadHTTPError
+		refused  *whatsmeow.IQError
 		exit     *exec.ExitError
 		network  net.Error
-		timedOut = errors.Is(err, context.DeadlineExceeded)
+		timedOut = isAny(err, context.DeadlineExceeded, whatsmeow.ErrIQTimedOut)
 	)
 	switch {
 	case err == nil:
@@ -93,10 +94,26 @@ func causeOf(err error) string {
 			status = media.StatusCode
 		}
 		return fmt.Sprintf("HTTP %d", status)
+	case isAny(err, whatsmeow.ErrInvalidMediaSHA256, whatsmeow.ErrInvalidMediaEncSHA256,
+		whatsmeow.ErrInvalidUnencryptedMediaSHA256, whatsmeow.ErrInvalidMediaHMAC, whatsmeow.ErrTooShortFile):
+		return "isi file tidak cocok"
+	case errors.As(err, &refused):
+		return fmt.Sprintf("WhatsApp %d", refused.Code)
+	case errors.Is(err, whatsmeow.ErrNotConnected):
+		return "WhatsApp terputus"
 	case errors.As(err, &exit):
 		return exit.ProcessState.String()
 	case network != nil:
 		return "jaringan"
 	}
 	return ""
+}
+
+func isAny(err error, targets ...error) bool {
+	for _, target := range targets {
+		if errors.Is(err, target) {
+			return true
+		}
+	}
+	return false
 }
