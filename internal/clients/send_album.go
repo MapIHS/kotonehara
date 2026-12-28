@@ -255,7 +255,7 @@ func (c *Client) SendAlbum(ctx context.Context, to types.JID, medias []AlbumMedi
 		return c.prepareAlbumImage(ctx, item)
 	}
 	send := func(ctx context.Context, to types.JID, msg *waE2E.Message, extra ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error) {
-		resp, err := c.WA.SendMessage(ctx, to, msg, extra...)
+		resp, err := c.send(ctx, to, msg, extra...)
 		if err == nil {
 			// The bot's own sends do not come back as events; remember them so
 			// replying to a downloader album with .s still works.
@@ -323,10 +323,8 @@ func (c *Client) fetchAlbumBytes(ctx context.Context, url string, headers map[st
 	return data, nil
 }
 
-type albumSend func(context.Context, types.JID, *waE2E.Message, ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error)
-
 func sendAlbum(ctx context.Context, to types.JID, medias []AlbumMedia, opts *waE2E.ContextInfo,
-	prepare func(context.Context, AlbumMedia) (*waE2E.Message, error), send albumSend,
+	prepare func(context.Context, AlbumMedia) (*waE2E.Message, error), send sendMsgFunc,
 ) ([]whatsmeow.SendResponse, error) {
 	if len(medias) == 0 || len(medias) > MaxAlbumItems {
 		return nil, ErrAlbumLimit

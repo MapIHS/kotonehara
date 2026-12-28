@@ -113,6 +113,12 @@ func (p *Parser) Parse(ctx context.Context, mess *events.Message) *Message {
 			}
 		}
 	}
+	corrections := ""
+	if cache, ok := p.Client.(SentMediaCache); ok {
+		if sent := cache.SentMedia(ctxInfo.GetStanzaID()); sent != nil {
+			quotedMsg, corrections = correctQuote(quotedMsg, sent)
+		}
+	}
 	if st := quotedMsg.GetStickerMessage(); st != nil && st.GetAudioMessage() == nil && ctxInfo.GetStanzaID() != "" {
 		if cache, ok := p.Client.(QuotedAudioStickerCache); ok {
 			if cached, ok := cache.CachedAudioSticker(mess.Info.Chat, ctxInfo.GetStanzaID()); ok {
@@ -171,9 +177,10 @@ func (p *Parser) Parse(ctx context.Context, mess *events.Message) *Message {
 		IsVideo: isVideo,
 		IsGif:   isGif,
 
-		QuotedMsg:     quotedMsg,
-		ID:            msgID,
-		QuotedAlbumID: quotedAlbumID,
+		QuotedMsg:        quotedMsg,
+		ID:               msgID,
+		QuotedAlbumID:    quotedAlbumID,
+		QuoteCorrections: corrections,
 
 		IsQuotedImage:   isQuotedImage,
 		IsQuotedVideo:   isQuotedVideo,

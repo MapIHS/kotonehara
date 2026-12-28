@@ -22,8 +22,10 @@ func TestDownloadFindsThePath(t *testing.T) {
 		"URL of a video":       {&waE2E.VideoMessage{URL: proto.String("https://mmg.whatsapp.net" + path)}, path},
 		"nothing":              {&waE2E.ImageMessage{Mimetype: proto.String("image/png")}, ""},
 		"URL without file":     {&waE2E.ImageMessage{URL: proto.String("https://web.whatsapp.net")}, ""},
-		"broken URL":           {&waE2E.ImageMessage{URL: proto.String("https://%zz/x?y=1")}, ""},
-		"missing message":      {(*waE2E.ImageMessage)(nil), ""},
+		// whatsmeow adds its own parameters behind the ones of the path.
+		"URL without query": {&waE2E.ImageMessage{URL: proto.String("https://mmg.whatsapp.net/v/1.enc")}, ""},
+		"broken URL":        {&waE2E.ImageMessage{URL: proto.String("https://%zz/x?y=1")}, ""},
+		"missing message":   {(*waE2E.ImageMessage)(nil), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var asked string

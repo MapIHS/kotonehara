@@ -309,5 +309,5 @@ func (c *Client) SendCachedViewOnceAsNormal(ctx context.Context, to types.JID, c
 	if err != nil {
 		return whatsmeow.SendResponse{}, err
 	}
-	return c.WA.SendMessage(ctx, to, normalViewOnceMedia(source, up, quote))
+	return c.send(ctx, to, normalViewOnceMedia(source, up, quote))
 }
