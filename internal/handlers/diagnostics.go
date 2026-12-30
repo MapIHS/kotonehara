@@ -118,7 +118,7 @@ func cekAPI(ctx context.Context, client *clients.Client, m *message.Message, cfg
 	endpoints := []apiEndpoint{
 		{Name: "BASE API", URL: cfg.BASEApiURL, ShowURL: true},
 		{Name: "BASE S3", URL: cfg.BASES3URL, ShowURL: true},
-		{Name: "RemoveBG", URL: cfg.RemoveBGURL, ShowURL: true},
+		{Name: "RemoveBG", URL: cfg.RemoveBGURL}, // URL berisi kunci akses Modal.
 	}
 	if cfg.OpenAIProvidersError != "" {
 		endpoints = append(endpoints, apiEndpoint{Name: "AI Router Config", ConfigError: cfg.OpenAIProvidersError})
