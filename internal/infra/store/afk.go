@@ -26,6 +26,17 @@ func InitDB(database *sqlx.DB) {
 	createGroupSettingsTable()
 	createAITable()
 	createImageModelTable()
+	dropOldMessages()
+}
+
+// dropOldMessages removes the copies of chat messages that the bot kept for a few
+// days in November 2026.
+func dropOldMessages() {
+	for _, table := range []string{"bot_message_quotes", "bot_messages"} { // The first refers to the second.
+		if _, err := db.Exec("DROP TABLE IF EXISTS " + table); err != nil {
+			log.Printf("Gagal menghapus tabel %s: %v", table, err)
+		}
+	}
 }
 
 func createTable() {
