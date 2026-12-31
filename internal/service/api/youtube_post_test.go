@@ -30,7 +30,8 @@ func TestInstagramStatusClassification(t *testing.T) {
 	for _, tc := range []struct {
 		status   int
 		sentinel error
-	}{{404, ErrInstagramUnavailable}, {503, ErrInstagramBusy}, {502, nil}} {
+		server   bool
+	}{{404, ErrInstagramUnavailable, false}, {503, ErrInstagramBusy, true}, {502, nil, true}} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.status)
@@ -38,7 +39,7 @@ func TestInstagramStatusClassification(t *testing.T) {
 			}))
 			defer server.Close()
 			_, err := New(server.URL, time.Second).Instagram(context.Background(), "https://instagram.com/reel/example/")
-			if err == nil || (tc.sentinel != nil && !errors.Is(err, tc.sentinel)) {
+			if err == nil || (tc.sentinel != nil && !errors.Is(err, tc.sentinel)) || blamesServer(err) != tc.server {
 				t.Fatalf("err=%v", err)
 			}
 		})

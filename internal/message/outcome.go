@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/MapIHS/kotonehara/internal/service/httpclient"
 	"github.com/MapIHS/kotonehara/internal/textutil"
 	"go.mau.fi/whatsmeow"
 )
@@ -56,8 +57,16 @@ func (m *Message) Failed(reason Reason, cause error) {
 	m.failureMu.Lock()
 	defer m.failureMu.Unlock()
 	if m.failure == "" {
-		m.failure = line
+		m.failure, m.serverFailed = line, serverFault(cause)
 	}
+}
+
+// ServerFailed says whether the command failed because of a server or the
+// connection, and not because of what the user sent.
+func (m *Message) ServerFailed() bool {
+	m.failureMu.Lock()
+	defer m.failureMu.Unlock()
+	return m.serverFailed
 }
 
 // Failure returns why the command failed, or "" when it did not.
@@ -77,7 +86,7 @@ func causeOf(err error) string {
 		refused  *whatsmeow.IQError
 		exit     *exec.ExitError
 		network  net.Error
-		timedOut = isAny(err, context.DeadlineExceeded, whatsmeow.ErrIQTimedOut)
+		timedOut = isAny(err, context.DeadlineExceeded, whatsmeow.ErrIQTimedOut, whatsmeow.ErrMessageTimedOut)
 	)
 	switch {
 	case err == nil:
@@ -99,7 +108,7 @@ func causeOf(err error) string {
 		return "isi file tidak cocok"
 	case errors.As(err, &refused):
 		return fmt.Sprintf("WhatsApp %d", refused.Code)
-	case errors.Is(err, whatsmeow.ErrNotConnected):
+	case disconnected(err):
 		return "WhatsApp terputus"
 	case errors.As(err, &exit):
 		return exit.ProcessState.String()
@@ -107,6 +116,33 @@ func causeOf(err error) string {
 		return "jaringan"
 	}
 	return ""
+}
+
+// serverFault tells what ServerFailed returns for the cause of a failure. An
+// error type can decide by itself with a ServerFault method.
+func serverFault(err error) bool {
+	var (
+		own     interface{ ServerFault() bool }
+		media   whatsmeow.DownloadHTTPError
+		refused *whatsmeow.IQError
+		network net.Error
+	)
+	switch {
+	case errors.As(err, &own):
+		return own.ServerFault()
+	case errors.As(err, &media):
+		return media.Response != nil && httpclient.ServerFault(media.StatusCode)
+	case errors.As(err, &refused):
+		return httpclient.ServerFault(refused.Code)
+	}
+	return disconnected(err) || isAny(err, whatsmeow.ErrIQTimedOut, whatsmeow.ErrMessageTimedOut) ||
+		errors.As(err, &network) // context.DeadlineExceeded is one, too.
+}
+
+// disconnected: WhatsApp was not reachable, or went away before it answered.
+func disconnected(err error) bool {
+	var dropped *whatsmeow.DisconnectedError
+	return errors.Is(err, whatsmeow.ErrNotConnected) || errors.As(err, &dropped)
 }
 
 func isAny(err error, targets ...error) bool {

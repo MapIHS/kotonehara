@@ -48,6 +48,10 @@ type Checker struct {
 	// failOpen decides what happens when the quota store errors: allow the
 	// command (true) or block it with an explanatory message (false).
 	failOpen bool
+
+	refundMu  sync.Mutex
+	refundDay string
+	refunds   map[string]int // Of refundDay.
 }
 
 const unavailableMessage = "⚠️ Sistem kuota sedang bermasalah, jadi command belum bisa dipakai. Coba lagi nanti, yaa."
@@ -126,6 +130,34 @@ func (c *Checker) CheckIdentity(ctx context.Context, jid string, aliases []strin
 	}
 
 	return true, "", nil
+}
+
+// Refund takes back one use that CheckIdentity counted today, and says whether
+// there was one. Users without a limit have none.
+func (c *Checker) Refund(ctx context.Context, jid string) (bool, error) {
+	jid = normalizeJID(jid)
+	if c.ownerJIDs[jid] || c.freeLimit <= 0 {
+		return false, nil
+	}
+	if premium, err := c.store.IsPremium(ctx, jid); premium || err != nil {
+		return false, err
+	}
+	if !c.mayRefund(jid) {
+		return false, nil
+	}
+	return c.store.takeBack(ctx, jid, c.freeLimit)
+}
+
+// mayRefund allows as many refunds per day as there are free uses. Otherwise a
+// link that always fails would give endless commands.
+func (c *Checker) mayRefund(jid string) bool {
+	c.refundMu.Lock()
+	defer c.refundMu.Unlock()
+	if today := todayWIB(); c.refundDay != today {
+		c.refundDay, c.refunds = today, make(map[string]int)
+	}
+	c.refunds[jid]++
+	return c.refunds[jid] <= c.freeLimit
 }
 
 // storeFailure applies the configured policy to a quota store error. It never

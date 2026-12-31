@@ -163,6 +163,25 @@ func (s *store) incrementDaily(ctx context.Context, table, jid string) (int, err
 	return count, nil
 }
 
+// takeBack undoes one IncrementAndGet of today, if there was one. That also
+// counts refused attempts, so the count first goes down to limit.
+func (s *store) takeBack(ctx context.Context, jid string, limit int) (bool, error) {
+	q := fmt.Sprintf(
+		`UPDATE %s SET usage_count = CASE WHEN usage_count > %d THEN %d ELSE usage_count END - 1, updated_at = %s
+		 WHERE jid = %s AND reset_date = %s AND usage_count > 0`,
+		usageTable, limit, limit, s.nowExpr(), s.ph(1), s.todayWIBExpr(),
+	)
+	result, err := s.db.ExecContext(ctx, q, jid)
+	if err != nil {
+		return false, fmt.Errorf("take usage back: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	return changed > 0, err
+}
+
+// todayWIB is the date of todayWIBExpr.
+func todayWIB() string { return time.Now().UTC().Add(7 * time.Hour).Format("2006-01-02") }
+
 // GetUsage returns the current usage count for a JID without incrementing.
 func (s *store) GetUsage(ctx context.Context, jid string) (int, string, error) {
 	return s.getDaily(ctx, usageTable, jid)
@@ -183,7 +202,7 @@ func (s *store) getDaily(ctx context.Context, table, jid string) (int, string, e
 		return 0, "", fmt.Errorf("get usage: %w", err)
 	}
 	// Check if reset_date has passed (lazy check without updating)
-	today := time.Now().UTC().Add(7 * time.Hour).Format("2006-01-02")
+	today := todayWIB()
 	if resetDate < today {
 		return 0, today, nil // Already expired, report as 0
 	}

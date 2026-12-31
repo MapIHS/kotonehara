@@ -26,6 +26,8 @@ type transferError struct {
 
 func (e *transferError) Error() string { return e.message }
 
+func (e *transferError) ServerFault() bool { return e.retry }
+
 func interruptedTransfer(err error, received, expected int64) error {
 	var diskError *os.PathError
 	if errors.As(err, &diskError) {

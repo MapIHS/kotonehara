@@ -64,6 +64,9 @@ func (e *StatusError) Error() string { return fmt.Sprintf("comfyui http %d", e.S
 
 func (e *StatusError) LogReason() string { return fmt.Sprintf("HTTP %d", e.Status) }
 
+// ServerFault is false only for a refused prompt: the rest is up to Modal.
+func (e *StatusError) ServerFault() bool { return e.Status != http.StatusBadRequest }
+
 // requestError names the kind of failure without the address, which would
 // otherwise end up in the logs; the cause stays available to errors.Is.
 type requestError struct {

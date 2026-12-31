@@ -173,6 +173,10 @@ func TestDownloadRetryHTTPStatus(t *testing.T) {
 			if err == nil || calls != want {
 				t.Fatalf("calls=%d want=%d err=%v", calls, want, err)
 			}
+			var own interface{ ServerFault() bool }
+			if !errors.As(err, &own) || own.ServerFault() != (want > 1) {
+				t.Errorf("%v must blame the server: %t", err, want > 1)
+			}
 		})
 	}
 }

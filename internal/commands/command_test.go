@@ -19,11 +19,14 @@ import (
 
 func isolateCommands(t *testing.T) {
 	t.Helper()
-	previous, previousQuota := reg, quotaCheck
+	previous, previousQuota, previousRefund := reg, quotaCheck, quotaRefund
 	reg = &registry{byKey: map[string]*Command{}, byTag: map[string][]*Command{}}
-	quotaCheck = nil
+	quotaCheck, quotaRefund = nil, nil
 	SetCooldown(0)
-	t.Cleanup(func() { reg, quotaCheck = previous, previousQuota; SetCooldown(3 * time.Second) })
+	t.Cleanup(func() {
+		reg, quotaCheck, quotaRefund = previous, previousQuota, previousRefund
+		SetCooldown(3 * time.Second)
+	})
 }
 
 func TestDispatchPrefixAliasAndValidation(t *testing.T) {

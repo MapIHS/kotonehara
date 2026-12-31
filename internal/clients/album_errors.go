@@ -1,6 +1,10 @@
 package clients
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/MapIHS/kotonehara/internal/service/httpclient"
+)
 
 // PartialAlbumError reports attachments acknowledged by WhatsApp. The album
 // container is excluded, so callers can distinguish partial delivery from failure.
@@ -15,6 +19,9 @@ func (e *PartialAlbumError) Error() string {
 }
 func (e *PartialAlbumError) Unwrap() error { return e.Cause }
 
+// ServerFault is false because the user did get something.
+func (e *PartialAlbumError) ServerFault() bool { return false }
+
 func albumResultError(err error, sent, total int) error {
 	if err == nil || sent == 0 {
 		return err
@@ -28,3 +35,5 @@ type AlbumHTTPError struct{ StatusCode int }
 func (e *AlbumHTTPError) Error() string { return fmt.Sprintf("download media: HTTP %d", e.StatusCode) }
 
 func (e *AlbumHTTPError) LogReason() string { return fmt.Sprintf("HTTP %d", e.StatusCode) }
+
+func (e *AlbumHTTPError) ServerFault() bool { return httpclient.ServerFault(e.StatusCode) }

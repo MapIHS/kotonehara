@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -24,6 +25,7 @@ type mediaJob struct {
 	ID          string `json:"id"`
 	State       string `json:"state"`
 	Error       string `json:"error"`
+	ErrorStatus int    `json:"errorStatus"` // The HTTP status that the failure stands for.
 	Result      struct {
 		Kind     string         `json:"kind"`
 		Size     int64          `json:"size"`
@@ -141,10 +143,7 @@ func (c *Client) runJob(ctx context.Context, endpoint, key string, input any, in
 		case "ready":
 			return job, nil
 		case "failed":
-			if job.Error == "" {
-				job.Error = "Penyiapan media gagal"
-			}
-			return nil, fmt.Errorf("Job Hararest gagal: %s", job.Error)
+			return nil, &jobError{HTTPError{"Hararest", job.ErrorStatus, cmp.Or(job.Error, "Penyiapan media gagal")}}
 		case "queued", "processing":
 		default:
 			return nil, fmt.Errorf("Status job Hararest tidak valid: %q", job.State)

@@ -523,7 +523,7 @@ func (h *caiHandler) refuse(ctx context.Context, m *message.Message, text messag
 func (h *caiHandler) replyFailure(ctx context.Context, m *message.Message, err error) {
 	var failure *api.CAIFailure
 	if errors.As(err, &failure) {
-		m.FailText(ctx, "c.ai menolak permintaan", failure.Error(), nil)
+		m.FailText(ctx, "c.ai menolak permintaan", failure.Error(), failure)
 		return
 	}
 	log.Printf("cai request: %v", err)

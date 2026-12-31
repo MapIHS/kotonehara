@@ -25,6 +25,16 @@ func SetQuotaCheck(fn func(ctx context.Context, jid string, aliases []string) (b
 	quotaCheck = fn
 }
 
+// quotaRefund is set in the same way. It gives back the use that a command cost
+// and returns whether there was one.
+var quotaRefund func(ctx context.Context, jid string) (bool, error)
+
+// SetQuotaRefund sets the function that gives quota back after a failure that
+// was not the user's.
+func SetQuotaRefund(fn func(ctx context.Context, jid string) (bool, error)) {
+	quotaRefund = fn
+}
+
 func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg config.Config) {
 	if ctx == nil || ctx.Err() != nil {
 		return
@@ -150,6 +160,7 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 	// invocation (missing media/query, wrong chat, not admin) costs nothing.
 	// Exempt: SkipQuota commands, FreeQuery queries, owner-only commands, owner
 	// accounts, and the bot itself.
+	charged := false
 	freeQuery := cmd.FreeQuery != nil && cmd.FreeQuery(m.Query)
 	if !cmd.SkipQuota && !freeQuery && !cmd.IsOwner && !m.IsOwner && !m.IsBot && quotaCheck != nil {
 		allowed, blockMsg, err := quotaCheck(ctx, m.Identity.StateJID(), m.Identity.AliasStrings())
@@ -164,6 +175,7 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 			m.FailText(ctx, "Kuota harian habis", blockMsg, nil)
 			return
 		}
+		charged = true
 	}
 
 	if cmd.After != nil {
@@ -175,8 +187,13 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 	}
 
 	started = true
+	finished := false
+	defer func() {
+		if charged && (!finished || ctx.Err() != nil || m.ServerFailed() && !cmd.NoRefund) {
+			refund(ctx, m.Identity.StateJID(), cmd.Name)
+		}
+	}()
 	runWithSpinner(ctx, userName(m), cmd.Name, m.Failure, func() {
-		finished := false
 		defer func() {
 			if !finished {
 				m.Failed("Perintah berhenti karena panic", nil)
@@ -185,6 +202,21 @@ func CommandExec(ctx context.Context, c *clients.Client, m *message.Message, cfg
 		cmd.Exec(ctx, c, m, cfg)
 		finished = true
 	})
+}
+
+// refund gives the use back even when the bot is stopping and ctx has ended.
+func refund(ctx context.Context, jid, commandName string) {
+	if quotaRefund == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	given, err := quotaRefund(ctx, jid)
+	if err != nil {
+		log.Printf("quota refund: %v", err)
+	} else if given {
+		log.Printf("quota: one use of %s given back", commandName)
+	}
 }
 
 var sendCooldownSticker = func(ctx context.Context, c *clients.Client, m *message.Message) {

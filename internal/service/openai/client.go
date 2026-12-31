@@ -281,6 +281,10 @@ func (e *httpStatusError) Error() string {
 // LogReason leaves out Message, which can repeat part of the conversation.
 func (e *httpStatusError) LogReason() string { return fmt.Sprintf("HTTP %d", e.StatusCode) }
 
+// ServerFault is false only for a refused question: users cannot do anything
+// about the account or the models of a provider.
+func (e *httpStatusError) ServerFault() bool { return e.StatusCode != http.StatusBadRequest }
+
 func openAIHTTPStatusError(statusCode int, body []byte) error {
 	message := ""
 

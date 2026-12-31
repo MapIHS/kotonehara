@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
+	"github.com/MapIHS/kotonehara/internal/service/api"
 	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
@@ -44,8 +46,8 @@ func (c *Client) Generate(ctx context.Context, payload Payload) ([]byte, error) 
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		snippet := textutil.Truncate(string(body), 180, "")
-		return nil, fmt.Errorf("quote: api http %d: %s", resp.StatusCode, snippet)
+		snippet := textutil.Truncate(strings.TrimSpace(string(body)), 180, "")
+		return nil, &api.HTTPError{Service: "quote", Status: resp.StatusCode, Message: snippet}
 	}
 
 	var res Response

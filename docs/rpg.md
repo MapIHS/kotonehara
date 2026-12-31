@@ -17,6 +17,8 @@ Buat secret sekali dengan `openssl rand -hex 32`. Di env Hararest, isi `RPG_UPST
 
 RPG mendukung `DB_DRIVER=sqlite` dan `DB_DRIVER=postgres`. Untuk SQLite dev, pastikan **database yang sudah berisi data** benar-benar tersimpan pada `/app/data`, yang dipasang dari `/opt/oohara/kotonehara-data`. Jangan mengganti URI DB sebelum memindahkan/backup data lama secara benar. Migration menambah tabel `rpg_*` tanpa reset data bot. Backup/restore harus mencakup database ini secara konsisten.
 
+Bot membersihkan data RPG saat mulai, lalu setiap jam: catatan aksi (`rpg_requests`) yang lebih lama dari satu hari, dan battle yang sudah selesai kecuali battle terakhir tiap pemain. Catatan gacha, ledger, dan riwayat gacha tetap disimpan, karena hanya catatan itulah yang mencegah satu tarikan dibayar dua kali.
+
 ## Command dan konten
 
 - `.rpg mulai`, `.rpg`, `.rpg jelajah`, `.rpg lanjut`: profil + link login pribadi, berlaku2 menit dan sekali pakai.
