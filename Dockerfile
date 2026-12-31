@@ -10,7 +10,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o hara cmd/bot/main.go
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o hara ./cmd/bot
 
 # build final
 FROM debian:bookworm-slim

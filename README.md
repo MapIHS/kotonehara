@@ -187,13 +187,13 @@ go mod download
 Jalankan langsung:
 
 ```bash
-go run ./cmd/bot/main.go
+go run ./cmd/bot
 ```
 
 Atau build binary:
 
 ```bash
-go build -o hara ./cmd/bot/main.go
+go build -o hara ./cmd/bot
 ./hara
 ```
 
@@ -240,7 +240,7 @@ Jika memakai [`mise`](https://mise.jdx.dev/), task yang tersedia:
 
 ```bash
 mise run dev      # live reload dengan air
-mise run run      # go run ./cmd/bot/main.go
+mise run run      # go run ./cmd/bot
 mise run build    # build ke bin/hara
 mise run tidy     # go mod tidy dan go fmt ./...
 ```
