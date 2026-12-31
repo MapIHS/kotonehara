@@ -16,7 +16,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "instagram",
-		Description: "Download post, reel, atau story dari link Instagram",
+		Description: "Download foto, video, atau reel dari link Instagram",
 		As:          []string{"ig", "igdl"},
 		Tags:        "downloader",
 		IsQuery:     true,
@@ -56,6 +56,8 @@ func init() {
 
 func instagramFailureReply(err error) string {
 	switch {
+	case errors.Is(err, api.ErrInstagramNotPost):
+		return "Itu bukan link postingan Instagram, yaa. Kirim link foto, video, atau reel; profil dan story belum bisa."
 	case errors.Is(err, api.ErrInstagramUnavailable):
 		return "Media Instagram tidak tersedia untuk akses publik, yaa."
 	case errors.Is(err, api.ErrInstagramBusy):
