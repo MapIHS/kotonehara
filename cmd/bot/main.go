@@ -70,43 +70,9 @@ func main() {
 		log.Fatal("cai init: ", err)
 	}
 	cai.SetDefault(characters)
-	go func() {
-		ticker := time.NewTicker(time.Hour)
-		defer ticker.Stop()
-		for {
-			pruneCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			err := characters.Prune(pruneCtx)
-			if e := store.CleanAIMemory(pruneCtx); e != nil && ctx.Err() == nil {
-				log.Printf("ai cleanup: %v", e)
-			}
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				log.Printf("cai cleanup: %v", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
-	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for {
-			cleanupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err := anonymous.Prune(cleanupCtx)
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				log.Printf("menfess cleanup: %v", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
+	go repeat(ctx, time.Hour, 30*time.Second, "cai", characters.Prune)
+	go repeat(ctx, time.Hour, 30*time.Second, "ai", store.CleanAIMemory)
+	go repeat(ctx, time.Minute, 10*time.Second, "menfess", anonymous.Prune)
 
 	dbLog := waLog.Stdout("Database", "INFO", true)
 	container := sqlstore.NewWithDB(db.DB, cfg.DBDriver, dbLog)
@@ -148,6 +114,7 @@ func main() {
 			log.Fatal("RPG init: ", err)
 		}
 		rpg.SetDefault(game)
+		go repeat(ctx, time.Hour, 30*time.Second, "RPG", game.Prune)
 	}
 	// Heroku routes only to web dynos bound to PORT. Keep a health listener
 	// available even when the optional RPG feature is disabled.
