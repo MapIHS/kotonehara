@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"strings"
@@ -82,6 +83,59 @@ func TestFirstFailureIsKept(t *testing.T) {
 	}
 }
 
+type decidedError bool
+
+func (decidedError) Error() string       { return "decided" }
+func (e decidedError) ServerFault() bool { return bool(e) }
+
+func TestTellsServerFailuresApart(t *testing.T) {
+	media := func(status int) error {
+		return whatsmeow.DownloadHTTPError{Response: &http.Response{StatusCode: status}}
+	}
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"no cause":              {nil, false},
+		"timeout":               {context.DeadlineExceeded, true},
+		"no connection":         {&url.Error{Op: "Get", Err: &net.OpError{Op: "dial", Err: errors.New("refused")}}, true},
+		"server by itself":      {decidedError(true), true},
+		"user by itself":        {&url.Error{Op: "Get", Err: decidedError(false)}, false},
+		"a page's own status":   {HTTPStatus(503), false},
+		"WhatsApp offline":      {whatsmeow.ErrNotConnected, true},
+		"WhatsApp silent":       {whatsmeow.ErrIQTimedOut, true},
+		"no receipt":            {whatsmeow.ErrMessageTimedOut, true},
+		"WhatsApp hangs up":     {&whatsmeow.DisconnectedError{Action: "message send"}, true},
+		"WhatsApp broken":       {&whatsmeow.IQError{Code: 503}, true},
+		"WhatsApp busy":         {&whatsmeow.IQError{Code: 429}, true},
+		"WhatsApp refuses":      {&whatsmeow.IQError{Code: 401}, false},
+		"media server broken":   {media(502), true},
+		"media expired":         {media(410), false},
+		"media without answer":  {whatsmeow.DownloadHTTPError{}, false},
+		"other content":         {whatsmeow.ErrInvalidMediaSHA256, false},
+		"a file for no program": {exec.Command("sh", "-c", "exit 3").Run(), false},
+		"anything else":         {errors.New("404"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := &Message{}
+			if tc.err != nil {
+				tc.err = fmt.Errorf("unduh: %w", tc.err)
+			}
+			m.Failed("Gagal", tc.err)
+			if got := m.ServerFailed(); got != tc.want {
+				t.Errorf("ServerFailed() = %t for %v", got, tc.err)
+			}
+		})
+	}
+	// What follows from the first failure says nothing about its cause.
+	m := &Message{}
+	m.Failed("Link salah", nil)
+	m.Failed("Balasan gagal dikirim", whatsmeow.ErrNotConnected)
+	if m.ServerFailed() || (&Message{}).ServerFailed() {
+		t.Error("a server is blamed for something else")
+	}
+}
+
 func TestLongReasonIsShortened(t *testing.T) {
 	m := &Message{}
 	m.Failed(Reason(strings.Repeat("é", 500)), nil)
@@ -110,6 +164,8 @@ func TestCauseNamesOnlyTheKindOfError(t *testing.T) {
 		"other key":       {fmt.Errorf("%s: %w", secret, whatsmeow.ErrInvalidMediaHMAC), "isi file tidak cocok"},
 		"half a file":     {fmt.Errorf("%s: %w", secret, whatsmeow.ErrTooShortFile), "isi file tidak cocok"},
 		"no answer":       {fmt.Errorf("%s: %w", secret, whatsmeow.ErrIQTimedOut), "waktu habis"},
+		"no receipt":      {fmt.Errorf("%s: %w", secret, whatsmeow.ErrMessageTimedOut), "waktu habis"},
+		"hung up":         {&whatsmeow.DisconnectedError{Action: secret}, "WhatsApp terputus"},
 		"offline":         {fmt.Errorf("%s: %w", secret, whatsmeow.ErrNotConnected), "WhatsApp terputus"},
 		"refused":         {fmt.Errorf("%s: %w", secret, &whatsmeow.IQError{Code: 503, Text: secret}), "WhatsApp 503"},
 		"anything else":   {errors.New(secret), ""},

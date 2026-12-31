@@ -296,6 +296,7 @@ func init() {
 		Description: "Ambil konten dari URL http/https",
 		IsQuery:     true,
 		IsPrefix:    true,
+		NoRefund:    true,
 		Exec:        fetchCmd,
 	})
 }

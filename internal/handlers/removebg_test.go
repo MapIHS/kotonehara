@@ -20,7 +20,7 @@ func TestRemoveBGAlbumFiltersCapsAndContinuesAfterFailure(t *testing.T) {
 		items = append(items, &waE2E.ImageMessage{FileLength: proto.Uint64(uint64(i + 1))})
 	}
 	var seen []uint64
-	sent, total := removeBGAlbum(context.Background(), items, func(_ context.Context, m whatsmeow.DownloadableMessage) error {
+	sent, total, err := removeBGAlbum(context.Background(), items, func(_ context.Context, m whatsmeow.DownloadableMessage) error {
 		n := m.(*waE2E.ImageMessage).GetFileLength()
 		seen = append(seen, n)
 		if n == 2 {
@@ -29,13 +29,13 @@ func TestRemoveBGAlbumFiltersCapsAndContinuesAfterFailure(t *testing.T) {
 		return nil
 	})
 	want := []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-	if sent != 9 || total != 10 || !reflect.DeepEqual(seen, want) {
-		t.Fatalf("sent=%d total=%d sequence=%v", sent, total, seen)
+	if sent != 9 || total != 10 || !reflect.DeepEqual(seen, want) || err == nil || err.Error() != "backend failed" {
+		t.Fatalf("sent=%d total=%d sequence=%v err=%v", sent, total, seen, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	calls := 0
-	sent, total = removeBGAlbum(ctx, items, func(context.Context, whatsmeow.DownloadableMessage) error { calls++; cancel(); return nil })
+	sent, total, _ = removeBGAlbum(ctx, items, func(context.Context, whatsmeow.DownloadableMessage) error { calls++; cancel(); return nil })
 	if calls != 1 || sent != 1 || total != 10 {
 		t.Fatalf("cancellation ignored: calls=%d sent=%d total=%d", calls, sent, total)
 	}

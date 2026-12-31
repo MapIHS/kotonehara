@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -71,10 +72,7 @@ func (c *Client) GoogleLens(ctx context.Context, mode string, image []byte) (*Go
 			}
 			return &result, nil
 		case "failed":
-			if job.Error == "" {
-				job.Error = "Google Lens gagal memproses gambar"
-			}
-			return nil, fmt.Errorf("Job Google Lens gagal: %s", job.Error)
+			return nil, &jobError{HTTPError{"Google Lens", job.ErrorStatus, cmp.Or(job.Error, "Google Lens gagal memproses gambar")}}
 		case "queued", "processing":
 		default:
 			return nil, fmt.Errorf("Status job Google Lens tidak valid: %q", job.State)

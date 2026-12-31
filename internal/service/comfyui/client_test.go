@@ -109,6 +109,12 @@ func TestGenerateErrorsRevealNothing(t *testing.T) {
 	if !errors.As(err, &status) || status.Status != http.StatusInternalServerError {
 		t.Fatalf("err = %v, want StatusError 500", err)
 	}
+	// Only a refused prompt can be the user's fault; the rest is about Modal.
+	for code, want := range map[int]bool{400: false, 401: true, 404: true, 500: true, 303: true} {
+		if own, ok := error(&StatusError{Status: code}).(interface{ ServerFault() bool }); !ok || own.ServerFault() != want {
+			t.Errorf("HTTP %d must blame the server: %t", code, want)
+		}
+	}
 	offline := New("http://127.0.0.1:1", "", "wk-id", "ws-secret", time.Second)
 	_, dialErr := offline.Generate(context.Background(), Request{Prompt: "prompt pribadi", Width: 1024, Height: 1024})
 	if dialErr == nil {

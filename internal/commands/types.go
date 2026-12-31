@@ -27,6 +27,9 @@ type Command struct {
 	// FreeQuery marks queries that cost no quota, such as leaving a mode the
 	// command turned on; nil charges every query unless SkipQuota is set.
 	FreeQuery func(query string) bool
+	// NoRefund marks a command that asks a server of the user's choice. When
+	// that one fails, the use still counts.
+	NoRefund bool
 	// OwnHelpFlag lets the command handle "--d" itself instead of the
 	// generic description reply (used by menu to show all descriptions).
 	OwnHelpFlag bool

@@ -75,13 +75,13 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 		}
 		batchCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		sent, total := removeBGAlbum(batchCtx, items, func(ctx context.Context, media whatsmeow.DownloadableMessage) error {
+		sent, total, err := removeBGAlbum(batchCtx, items, func(ctx context.Context, media whatsmeow.DownloadableMessage) error {
 			return process(ctx, media, nil)
 		})
 		if total == 0 {
 			m.Fail(ctx, "Album ini tidak berisi foto, yaa.", nil)
 		} else if sent == 0 {
-			m.Fail(ctx, "Gagal menghapus background foto album ini, yaa.", nil)
+			m.Fail(ctx, "Gagal menghapus background foto album ini, yaa.", err)
 		} else if sent < total {
 			m.FailText(ctx, "Hanya sebagian foto album diproses", fmt.Sprintf("%d dari %d foto berhasil diproses, yaa.", sent, total), nil)
 		}
@@ -97,7 +97,8 @@ func removeBGCommand(ctx context.Context, client *clients.Client, m *message.Mes
 }
 
 // Keep only one source/result image in memory; failures do not stop later photos.
-func removeBGAlbum(ctx context.Context, items []whatsmeow.DownloadableMessage, process func(context.Context, whatsmeow.DownloadableMessage) error) (sent, total int) {
+// err is the last of them.
+func removeBGAlbum(ctx context.Context, items []whatsmeow.DownloadableMessage, process func(context.Context, whatsmeow.DownloadableMessage) error) (sent, total int, err error) {
 	var photos []whatsmeow.DownloadableMessage
 	for _, item := range items {
 		if img, ok := item.(*waE2E.ImageMessage); ok && img != nil {
@@ -112,11 +113,13 @@ func removeBGAlbum(ctx context.Context, items []whatsmeow.DownloadableMessage, p
 		if ctx.Err() != nil {
 			break
 		}
-		if err := process(ctx, photo); err == nil {
+		if failure := process(ctx, photo); failure != nil {
+			err = failure
+		} else {
 			sent++
 		}
 	}
-	return
+	return sent, total, err
 }
 
 // removeBackground gets the result with the client of the service, which can be
@@ -155,7 +158,7 @@ func fetchRemoveBGImage(ctx context.Context, httpClient *http.Client, base, resu
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, errors.New("gagal mengambil hasil remove background")
+		return nil, &clients.AlbumHTTPError{StatusCode: resp.StatusCode}
 	}
 	if resp.ContentLength > clients.MaxAlbumMediaBytes {
 		return nil, clients.ErrAlbumLimit

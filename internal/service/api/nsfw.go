@@ -209,7 +209,7 @@ func (c *Client) Yandere(ctx context.Context, tags string, limit int) ([]Yandere
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+		return nil, readAPIError("yandere", resp)
 	}
 
 	var res []YanderePost

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 )
 
@@ -79,8 +78,7 @@ func (c *Client) SearchTraceMoe(ctx context.Context, imageBytes []byte) (*TraceM
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("trace.moe error (status %d): %s", resp.StatusCode, string(bodyBytes))
+		return nil, readAPIError("trace.moe", resp)
 	}
 
 	var traceRes TraceMoeResponse
@@ -123,7 +121,7 @@ func (c *Client) FetchAnilistInfo(ctx context.Context, id int) (*AnilistInfo, er
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("anilist api error status: %d", resp.StatusCode)
+		return nil, readAPIError("anilist", resp)
 	}
 
 	var res anilistGraphQLResponse

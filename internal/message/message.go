@@ -66,6 +66,7 @@ type Message struct {
 
 	Reply func(ctx context.Context, text string, opts ...whatsmeow.SendRequestExtra) (whatsmeow.SendResponse, error)
 
-	failureMu sync.Mutex
-	failure   string
+	failureMu    sync.Mutex
+	failure      string
+	serverFailed bool
 }

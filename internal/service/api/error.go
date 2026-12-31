@@ -3,8 +3,10 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
+	"github.com/MapIHS/kotonehara/internal/service/httpclient"
 	"github.com/MapIHS/kotonehara/internal/textutil"
 )
 
@@ -25,6 +27,25 @@ func (e *HTTPError) Error() string {
 
 // LogReason leaves out Message, which can repeat what the user asked for.
 func (e *HTTPError) LogReason() string { return fmt.Sprintf("HTTP %d", e.Status) }
+
+// ServerFault also blames the server for a refused key of the bot, and for a job
+// that is gone because Hararest restarted.
+func (e *HTTPError) ServerFault() bool {
+	return httpclient.ServerFault(e.Status) || e.Status == http.StatusUnauthorized || e.Status == http.StatusGone
+}
+
+// jobError is a job that Hararest accepted but could not finish. Service names
+// the kind of job.
+type jobError struct{ HTTPError }
+
+func (e *jobError) Error() string { return fmt.Sprintf("Job %s gagal: %s", e.Service, e.Message) }
+
+func (e *jobError) LogReason() string {
+	if e.Status == 0 {
+		return "" // An older Hararest does not tell.
+	}
+	return e.HTTPError.LogReason()
+}
 
 func apiHTTPStatusError(service string, statusCode int, body []byte) error {
 	var payload struct {

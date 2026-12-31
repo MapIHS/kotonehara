@@ -191,7 +191,7 @@ func rule34Fetcher(ctx context.Context, cfg config.Config, tags string, limit in
 	ap := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	posts, err := ap.Rule34(ctx, tags, limit)
 	if err != nil {
-		return "", "", fmt.Errorf("Gagal mengambil data dari Rule34: %v", err)
+		return "", "", fmt.Errorf("Gagal mengambil data dari Rule34: %w", err)
 	}
 	post, mediaURL, ok := selectRule34Post(posts, rand.Intn)
 	if !ok {
@@ -207,7 +207,7 @@ func danbooruFetcher(ctx context.Context, cfg config.Config, tags string, limit 
 	ap := api.Shared(cfg.BASEApiURL, 90*time.Second)
 	posts, err := ap.Danbooru(ctx, tags, limit)
 	if err != nil {
-		return "", "", fmt.Errorf("Gagal mengambil data dari Danbooru: %v", err)
+		return "", "", fmt.Errorf("Gagal mengambil data dari Danbooru: %w", err)
 	}
 	if len(posts) == 0 {
 		return "", "", fmt.Errorf("Gambar tidak ditemukan.")
@@ -225,7 +225,7 @@ func yandereFetcher(ctx context.Context, cfg config.Config, tags string, limit i
 	ap := api.Shared("https://yande.re", 15*time.Second)
 	posts, err := ap.Yandere(ctx, tags, limit)
 	if err != nil {
-		return "", "", fmt.Errorf("Gagal mengambil data dari Yandere: %v", err)
+		return "", "", fmt.Errorf("Gagal mengambil data dari Yandere: %w", err)
 	}
 	if len(posts) == 0 {
 		return "", "", fmt.Errorf("Gambar tidak ditemukan.")

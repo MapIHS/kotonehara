@@ -99,6 +99,7 @@ func main() {
 	}
 	quota.Init(db, cfg.FreeDailyLimit, cfg.Owners, cfg.QuotaFailOpen)
 	commands.SetQuotaCheck(quota.Global().CheckIdentity)
+	commands.SetQuotaRefund(quota.Global().Refund)
 	log.Printf("quota: free daily limit = %d (0 = unlimited), fail-open = %t", cfg.FreeDailyLimit, cfg.QuotaFailOpen)
 
 	var game *rpg.Service

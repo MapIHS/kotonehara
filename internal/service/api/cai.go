@@ -41,6 +41,9 @@ func (e *CAIFailure) Error() string {
 	return e.Message
 }
 
+// ServerFault is false when c.ai refused what the user wrote or asked for.
+func (e *CAIFailure) ServerFault() bool { return e.Code != "filtered" && e.Code != "chat_not_found" }
+
 type caiOutcome[T any] struct {
 	OK      bool   `json:"ok"`
 	Value   T      `json:"value"`

@@ -3,6 +3,7 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -73,5 +74,15 @@ func TestRouterRotatesStartingProvider(t *testing.T) {
 	}
 	if got, want := models, []string{"model-one", "model-two"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("models = %v, want %v", got, want)
+	}
+}
+
+// Users cannot do anything about the account or the model of a provider.
+func TestOnlyARefusedQuestionIsTheUsersFault(t *testing.T) {
+	for status, want := range map[int]bool{400: false, 401: true, 402: true, 404: true, 429: true, 503: true} {
+		var own interface{ ServerFault() bool }
+		if err := openAIHTTPStatusError(status, nil); !errors.As(err, &own) || own.ServerFault() != want {
+			t.Errorf("HTTP %d must blame the server: %t", status, want)
+		}
 	}
 }

@@ -49,10 +49,10 @@ func (c *Client) Instagram(ctx context.Context, targetURL string) (*instagramRes
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if resp.StatusCode == http.StatusNotFound {
-			return nil, fmt.Errorf("%w: %v", ErrInstagramUnavailable, readAPIError("instagram", resp))
+			return nil, fmt.Errorf("%w: %w", ErrInstagramUnavailable, readAPIError("instagram", resp))
 		}
 		if resp.StatusCode == http.StatusServiceUnavailable {
-			return nil, fmt.Errorf("%w: %v", ErrInstagramBusy, readAPIError("instagram", resp))
+			return nil, fmt.Errorf("%w: %w", ErrInstagramBusy, readAPIError("instagram", resp))
 		}
 		return nil, readAPIError("instagram", resp)
 	}
