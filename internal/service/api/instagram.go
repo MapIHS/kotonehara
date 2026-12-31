@@ -8,6 +8,8 @@ import (
 	neturl "net/url"
 )
 
+// ErrInstagramNotPost is for links to profiles, stories and the like.
+var ErrInstagramNotPost = errors.New("link Instagram bukan postingan")
 var ErrInstagramUnavailable = errors.New("media Instagram tidak tersedia untuk akses publik")
 var ErrInstagramBusy = errors.New("extractor Instagram sedang sibuk")
 
@@ -48,6 +50,9 @@ func (c *Client) Instagram(ctx context.Context, targetURL string) (*instagramRes
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusBadRequest {
+			return nil, fmt.Errorf("%w: %w", ErrInstagramNotPost, readAPIError("instagram", resp))
+		}
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: %w", ErrInstagramUnavailable, readAPIError("instagram", resp))
 		}

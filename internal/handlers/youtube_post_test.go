@@ -72,6 +72,7 @@ func TestInstagramErrorsHaveSafeReplies(t *testing.T) {
 		want string
 	}{
 		{fmt.Errorf("%w: secret URL", api.ErrInstagramUnavailable), "Media Instagram tidak tersedia untuk akses publik, yaa."},
+		{fmt.Errorf("%w: secret URL", api.ErrInstagramNotPost), "Itu bukan link postingan Instagram, yaa. Kirim link foto, video, atau reel; profil dan story belum bisa."},
 		{fmt.Errorf("%w: secret URL", api.ErrInstagramBusy), "Instagram sedang sibuk. Coba lagi sebentar, yaa."},
 		{errors.New("secret URL"), "Gagal mengambil media Instagram. Coba lagi sebentar, yaa."},
 	} {

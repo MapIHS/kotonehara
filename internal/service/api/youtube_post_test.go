@@ -31,7 +31,7 @@ func TestInstagramStatusClassification(t *testing.T) {
 		status   int
 		sentinel error
 		server   bool
-	}{{404, ErrInstagramUnavailable, false}, {503, ErrInstagramBusy, true}, {502, nil, true}} {
+	}{{400, ErrInstagramNotPost, false}, {404, ErrInstagramUnavailable, false}, {503, ErrInstagramBusy, true}, {502, nil, true}} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.status)

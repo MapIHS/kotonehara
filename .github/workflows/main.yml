@@ -3,18 +3,21 @@ name: Main CI and Heroku deploy
 on:
   push:
     branches: [main]
+  # The same checks before a merge, without the deployment.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: kotonehara-main
-  cancel-in-progress: false
+  group: kotonehara-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   go:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     name: Go test, vet, and build
     runs-on: ubuntu-latest
     services:
@@ -67,7 +70,7 @@ jobs:
         run: go build -o hara ./cmd/bot
 
   docker:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     name: Docker build
     runs-on: ubuntu-latest
 
